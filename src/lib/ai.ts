@@ -72,14 +72,28 @@ async function openRouterChat(
     if (!res.ok) {
       throw new Error(`OpenRouter request failed (HTTP ${res.status}): ${text.slice(0, 300)}`);
     }
-    let json: { choices?: { message?: { content?: string } }[]; model?: string };
+    let json: {
+      choices?: {
+        finish_reason?: string;
+        message?: { content?: string | null; reasoning_content?: string | null };
+      }[];
+      model?: string;
+    };
     try {
       json = JSON.parse(text) as typeof json;
     } catch {
       throw new Error("OpenRouter returned an invalid JSON response");
     }
-    const content = json.choices?.[0]?.message?.content;
-    if (!content) throw new Error("OpenRouter returned an empty response");
+    const choice = json.choices?.[0];
+    const content = choice?.message?.content;
+    if (!content) {
+      if (choice?.finish_reason === "length") {
+        throw new Error(
+          "AI model exhausted its token budget on reasoning before answering. Raise max tokens or use a non-reasoning model.",
+        );
+      }
+      throw new Error("OpenRouter returned an empty response");
+    }
     return { content, model: json.model ?? model };
   } catch (err) {
     clearTimeout(timeout);
@@ -321,7 +335,7 @@ export async function analyzeProjectWithAi(projectId: string): Promise<{ analysi
       { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
       { role: "user", content: userPrompt },
     ],
-    { temperature: 0.15, maxTokens: 2000 },
+    { temperature: 0.15, maxTokens: 8000 },
   );
   const parsed = extractJsonObject(content);
   const analysis: Record<string, unknown> = parsed ?? { raw: content };
@@ -402,7 +416,7 @@ Write the outreach message now.`;
       { role: "system", content: OUTREACH_SYSTEM_PROMPT },
       { role: "user", content: userPrompt },
     ],
-    { temperature: 0.6, maxTokens: 700 },
+    { temperature: 0.6, maxTokens: 1500 },
   );
   const parsed = extractJsonObject(content);
   let subject = "";
