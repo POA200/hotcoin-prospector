@@ -1,5 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { getProviderKey, recordProviderResult } from "@/lib/integrations";
+import {
+  getProviderKey,
+  isOpenCodeBaseUrl,
+  isOpenRouterBaseUrl,
+  openRouterBaseUrl,
+  recordProviderResult,
+} from "@/lib/integrations";
 import { formatUsd, formatNumber, formatDate } from "@/lib/utils";
 
 export interface OpenRouterConfig {
@@ -29,15 +36,22 @@ async function openRouterChat(
   const started = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90_000);
+  const baseUrl = openRouterBaseUrl();
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json",
+  };
+  if (isOpenRouterBaseUrl(baseUrl)) {
+    headers["X-Title"] = "Hotcoin Prospector";
+    if (process.env.AUTH_URL) headers["HTTP-Referer"] = process.env.AUTH_URL;
+  } else if (isOpenCodeBaseUrl(baseUrl)) {
+    headers["User-Agent"] = "HotcoinProspector/1.0";
+    headers["x-opencode-session"] = `hotcoin-prospector-${randomUUID()}`;
+  }
   try {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-        "X-Title": "Hotcoin Prospector",
-        ...(process.env.AUTH_URL ? { "HTTP-Referer": process.env.AUTH_URL } : {}),
-      },
+      headers,
       body: JSON.stringify({
         model,
         messages,

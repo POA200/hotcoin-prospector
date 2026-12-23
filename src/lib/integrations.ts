@@ -77,7 +77,8 @@ export const PROVIDERS: ProviderDef[] = [
     id: "openrouter",
     label: "OpenRouter (AI Research)",
     category: "AI",
-    description: "AI project research reports and personalised X DM drafts.",
+    description:
+      "AI project research reports and personalised X DM drafts via any OpenAI-compatible endpoint (OpenRouter by default; set OPENROUTER_BASE_URL for OpenCode or another gateway).",
     requiresKey: true,
     envVar: "OPENROUTER_API_KEY",
     docsUrl: "https://openrouter.ai/docs",
@@ -121,6 +122,31 @@ export const PROVIDERS: ProviderDef[] = [
 
 export function providerDef(id: string): ProviderDef | undefined {
   return PROVIDERS.find((p) => p.id === id);
+}
+
+const DEFAULT_AI_BASE_URL = "https://openrouter.ai/api/v1";
+
+export function openRouterBaseUrl(): string {
+  const configured = process.env.OPENROUTER_BASE_URL?.trim();
+  return (configured || DEFAULT_AI_BASE_URL).replace(/\/+$/, "");
+}
+
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isOpenRouterBaseUrl(url: string): boolean {
+  const host = hostnameOf(url);
+  return host === "openrouter.ai" || (host?.endsWith(".openrouter.ai") ?? false);
+}
+
+export function isOpenCodeBaseUrl(url: string): boolean {
+  const host = hostnameOf(url);
+  return host === "opencode.ai" || (host?.endsWith(".opencode.ai") ?? false);
 }
 
 export async function getProviderKey(id: ProviderId): Promise<string | null> {
@@ -241,7 +267,7 @@ export async function testProvider(id: ProviderId): Promise<ProviderTestResult> 
       url = "https://api.llama.fi/protocols";
       break;
     case "openrouter":
-      url = "https://openrouter.ai/api/v1/models";
+      url = `${openRouterBaseUrl()}/models`;
       headers = authHeaders();
       break;
     case "xapi":
