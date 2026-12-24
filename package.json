@@ -17,6 +17,8 @@
     "setup": "prisma db push && tsx prisma/seed.ts",
     "scan:discover": "tsx scripts/scan.ts discover",
     "scan:refresh": "tsx scripts/scan.ts refresh",
+    "hotcoin:verify": "tsx scripts/hotcoin-recheck.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "scheduler": "tsx scripts/scheduler.ts"
   },
   "prisma": {

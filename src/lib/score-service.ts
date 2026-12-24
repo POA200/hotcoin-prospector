@@ -110,17 +110,65 @@ export async function recalculateProjectScore(projectId: string) {
   return { project: updated, score: result };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientDbError(err: unknown): boolean {
+  const message = (err as Error)?.message ?? "";
+  return /timed out|can't reach|connection|response from the engine was empty|ECONN|ETIMEDOUT|P1001|P2024/i.test(
+    message,
+  );
+}
+
+export async function recalculateProjectScoreWithRetry(projectId: string, attempts = 4) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await recalculateProjectScore(projectId);
+    } catch (err) {
+      lastError = err;
+      if (!isTransientDbError(err) || attempt === attempts - 1) throw err;
+      await sleep(400 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
+async function withDbRetry<T>(operation: () => Promise<T>, attempts = 4): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastError = err;
+      if (!isTransientDbError(err) || attempt === attempts - 1) throw err;
+      await sleep(400 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
 export async function recalculateAllScores(): Promise<number> {
-  const rows = await prisma.project.findMany({ select: { id: true } });
+  const rows = await withDbRetry(() => prisma.project.findMany({ select: { id: true } }));
   let count = 0;
-  for (let i = 0; i < rows.length; i += 8) {
-    const batch = rows.slice(i, i + 8);
+  const failures: string[] = [];
+  const batchSize = 2;
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const batch = rows.slice(i, i + batchSize);
     await Promise.all(
       batch.map(async (row) => {
-        await recalculateProjectScore(row.id);
-        count += 1;
+        try {
+          await recalculateProjectScoreWithRetry(row.id);
+          count += 1;
+        } catch (err) {
+          failures.push(`${row.id}: ${(err as Error).message}`);
+        }
       }),
     );
+  }
+  if (failures.length > 0) {
+    throw new Error(`Failed to recalculate ${failures.length} project score(s): ${failures.join("; ")}`);
   }
   return count;
 }

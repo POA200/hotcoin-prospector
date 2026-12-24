@@ -52,6 +52,19 @@ function str(input: RawInput, key: string): string | undefined {
   return raw ? raw : undefined;
 }
 
+function normalizeHotcoinFilter(value: string | undefined): string | undefined {
+  switch (value) {
+    case "NOT_LISTED":
+      return "NEVER_LISTED";
+    case "LISTED":
+      return "CURRENTLY_LISTED";
+    case "UNKNOWN":
+      return "UNVERIFIED";
+    default:
+      return value;
+  }
+}
+
 export function parseProjectFilters(input: RawInput): ProjectFilters {
   return {
     q: str(input, "q"),
@@ -59,7 +72,7 @@ export function parseProjectFilters(input: RawInput): ProjectFilters {
     category: str(input, "category"),
     classification: str(input, "classification"),
     pipelineStatus: str(input, "pipelineStatus"),
-    hotcoinStatus: str(input, "hotcoinStatus"),
+    hotcoinStatus: normalizeHotcoinFilter(str(input, "hotcoinStatus")),
     contactAccessibility: str(input, "contactAccessibility"),
     tokenStatus: str(input, "tokenStatus"),
     tgeStatus: str(input, "tgeStatus"),

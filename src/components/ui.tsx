@@ -166,6 +166,8 @@ export function classificationTone(classification: string | null | undefined): T
       return "info";
     case "LOW_PRIORITY":
       return "warning";
+    case "RELISTING_OPPORTUNITY":
+      return "orange";
     case "WATCHLIST":
       return "purple";
     case "DISQUALIFIED":
@@ -179,14 +181,19 @@ export const CLASSIFICATION_LABELS: Record<string, string> = {
   HIGH_PRIORITY: "High Priority",
   MEDIUM_PRIORITY: "Medium Priority",
   LOW_PRIORITY: "Low Priority",
+  RELISTING_OPPORTUNITY: "Relisting Opportunity",
   WATCHLIST: "Watchlist",
   DISQUALIFIED: "Disqualified",
 };
 
 export function hotcoinTone(status: string | null | undefined): Tone {
   switch (status) {
+    case "CURRENTLY_LISTED":
     case "LISTED":
       return "danger";
+    case "PREVIOUSLY_LISTED_DELISTED":
+      return "orange";
+    case "NEVER_LISTED":
     case "NOT_LISTED":
       return "success";
     default:
@@ -196,12 +203,38 @@ export function hotcoinTone(status: string | null | undefined): Tone {
 
 export function hotcoinLabel(status: string | null | undefined): string {
   switch (status) {
+    case "CURRENTLY_LISTED":
     case "LISTED":
       return "Listed on Hotcoin";
+    case "PREVIOUSLY_LISTED_DELISTED":
+      return "Previously listed (delisted)";
+    case "NEVER_LISTED":
     case "NOT_LISTED":
-      return "Not on Hotcoin";
+      return "Never listed on Hotcoin";
     default:
       return "Hotcoin unverified";
+  }
+}
+
+export function hotcoinTradingLabel(status: string | null | undefined): string {
+  switch (status) {
+    case "ACTIVE":
+      return "Trading active";
+    case "NOT_TRADING":
+      return "Not trading";
+    default:
+      return "Trading status unknown";
+  }
+}
+
+export function hotcoinTradingTone(status: string | null | undefined): Tone {
+  switch (status) {
+    case "ACTIVE":
+      return "danger";
+    case "NOT_TRADING":
+      return "muted";
+    default:
+      return "warning";
   }
 }
 

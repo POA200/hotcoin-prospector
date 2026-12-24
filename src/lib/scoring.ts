@@ -6,6 +6,7 @@ import type {
   Project,
 } from "@prisma/client";
 import { DEFAULT_WEIGHTS, type ScoringWeights } from "@/lib/settings";
+import { normalizeHotcoinStatus } from "@/lib/hotcoin";
 
 export interface ScoreItem {
   key: keyof ScoringWeights;
@@ -23,6 +24,7 @@ export interface ScoreResult {
   classificationReason: string;
   qualified: boolean;
   exclusionReason: string | null;
+  mandatoryFailures: string[];
   breakdown: ScoreItem[];
 }
 
@@ -85,18 +87,25 @@ export function scoreProject(input: ScoreInput): ScoreResult {
   const dexListings = listings.filter((l) => l.type === "DEX");
   const cexExchanges = new Set(cexListings.map((l) => l.exchangeKey || l.exchange.toLowerCase()));
   const cexCount = cexExchanges.size;
-  const hotcoinListed = project.hotcoinStatus === "LISTED" || listings.some((l) => l.isHotcoin);
+  const hotcoinStatus = normalizeHotcoinStatus(project.hotcoinStatus);
+  const hotcoinListed = hotcoinStatus === "CURRENTLY_LISTED";
+  const hotcoinUnverified = hotcoinStatus === "UNVERIFIED";
+  const hotcoinPreviouslyListed = hotcoinStatus === "PREVIOUSLY_LISTED_DELISTED";
   const cexVerified = signals.cexVerified === true;
   const tokenPresent =
     project.tokenStatus === "TOKEN" || Boolean(project.ticker) || Boolean(project.contractAddress);
   const hasDeal = ["INTERESTED", "NEGOTIATING", "DEAL_CLOSED"].includes(project.pipelineStatus);
 
-  // 1. Hotcoin listing eligibility
+  // 1. Hotcoin listing eligibility (mandatory qualification gate is enforced below)
   {
     const reasons: string[] = [];
     let f = 0;
     if (hotcoinListed) {
-      reasons.push("Already listed on Hotcoin (automatic exclusion)");
+      reasons.push("Currently listed on Hotcoin (automatic disqualification from fresh listing prospecting)");
+    } else if (hotcoinPreviouslyListed) {
+      reasons.push("Previously listed and delisted on Hotcoin — a relisting opportunity, not a fresh listing prospect");
+    } else if (hotcoinUnverified) {
+      reasons.push("Hotcoin listing status is unverified (mandatory eligibility gate failed)");
     } else if (blacklisted) {
       reasons.push("Matches a blacklist entry (automatic exclusion)");
     } else if (!project.isActive) {
@@ -120,9 +129,7 @@ export function scoreProject(input: ScoreInput): ScoreResult {
       } else {
         reasons.push(`Risk flags: ${project.riskFlags.join(", ")}`);
       }
-      if (project.hotcoinStatus === "UNKNOWN") {
-        reasons.push("Hotcoin status could not be verified from the public symbols API");
-      }
+      reasons.push("Verified not currently listed on Hotcoin from official announcements and spot markets");
     }
     const fraction = clamp(f);
     breakdown.push({
@@ -456,33 +463,54 @@ export function scoreProject(input: ScoreInput): ScoreResult {
 
   const weightTotal = Object.values(weights).reduce((a, b) => a + b, 0) || 100;
   const rawEarned = breakdown.reduce((a, b) => a + b.earned, 0);
-  const total = Math.max(0, Math.min(100, Math.round((rawEarned / weightTotal) * 100)));
+  const rawTotal = Math.max(0, Math.min(100, Math.round((rawEarned / weightTotal) * 100)));
 
-  let grade = "NOT_RECOMMENDED";
-  let gradeLabel = "Not recommended";
-  if (total >= 85) {
-    grade = "EXCELLENT";
-    gradeLabel = "Excellent prospect";
-  } else if (total >= 70) {
-    grade = "STRONG";
-    gradeLabel = "Strong prospect";
-  } else if (total >= 55) {
-    grade = "POTENTIAL";
-    gradeLabel = "Potential prospect";
-  } else if (total >= 40) {
-    grade = "WEAK";
-    gradeLabel = "Weak prospect";
+  // Mandatory qualification gate. Hotcoin listing eligibility is not merely a weighted
+  // category: a project failing a gate condition can never be HIGH_PRIORITY / STRONG_PROSPECT.
+  const mandatoryFailures: string[] = [];
+  let hardExclusion: string | null = null;
+  if (hotcoinStatus === "CURRENTLY_LISTED") {
+    hardExclusion = "Currently listed on Hotcoin";
+    mandatoryFailures.push(hardExclusion);
+  } else if (blacklisted) {
+    hardExclusion = "Matches a blacklist entry";
+    mandatoryFailures.push(hardExclusion);
+  } else if (!project.isActive) {
+    hardExclusion = "Project marked inactive";
+    mandatoryFailures.push(hardExclusion);
+  } else if (hotcoinStatus === "UNVERIFIED") {
+    mandatoryFailures.push("Hotcoin listing status could not be verified");
+  } else if (hotcoinStatus === "PREVIOUSLY_LISTED_DELISTED") {
+    mandatoryFailures.push("Previously listed and delisted on Hotcoin — relisting opportunity only");
   }
 
-  let exclusionReason: string | null = null;
-  if (hotcoinListed) exclusionReason = "Already listed on Hotcoin";
-  else if (blacklisted) exclusionReason = "Matches a blacklist entry";
-  else if (!project.isActive) exclusionReason = "Project marked inactive";
+  const gradeFor = (value: number): { grade: string; gradeLabel: string } => {
+    if (value >= 85) return { grade: "EXCELLENT", gradeLabel: "Excellent prospect" };
+    if (value >= 70) return { grade: "STRONG", gradeLabel: "Strong prospect" };
+    if (value >= 55) return { grade: "POTENTIAL", gradeLabel: "Potential prospect" };
+    if (value >= 40) return { grade: "WEAK", gradeLabel: "Weak prospect" };
+    return { grade: "NOT_RECOMMENDED", gradeLabel: "Not recommended" };
+  };
 
+  let total = rawTotal;
+  if (hardExclusion) total = Math.min(total, 39);
+  else if (hotcoinStatus === "UNVERIFIED") total = Math.min(total, 54);
+  else if (hotcoinStatus === "PREVIOUSLY_LISTED_DELISTED") total = Math.min(total, 69);
+  total = Math.max(0, Math.round(total));
+
+  const { grade, gradeLabel } = gradeFor(total);
+
+  const exclusionReason = hardExclusion;
   let classification = "DISQUALIFIED";
   let qualified = false;
-  if (exclusionReason) {
+  if (hardExclusion) {
     classification = "DISQUALIFIED";
+    qualified = false;
+  } else if (hotcoinStatus === "PREVIOUSLY_LISTED_DELISTED") {
+    classification = "RELISTING_OPPORTUNITY";
+    qualified = false;
+  } else if (hotcoinStatus === "UNVERIFIED") {
+    classification = "WATCHLIST";
     qualified = false;
   } else if (!tokenPresent) {
     classification = "WATCHLIST";
@@ -508,6 +536,14 @@ export function scoreProject(input: ScoreInput): ScoreResult {
   if (exclusionReason) {
     reasonsParts.push(`Excluded: ${exclusionReason}.`);
   } else {
+    if (hotcoinStatus === "PREVIOUSLY_LISTED_DELISTED") {
+      reasonsParts.push(
+        "Historical Hotcoin listing found but token is not currently trading — routed to relisting opportunities rather than fresh listing prospecting.",
+      );
+    }
+    if (hotcoinStatus === "UNVERIFIED") {
+      reasonsParts.push("Hotcoin listing status is unverified — cannot be qualified as a confirmed prospect.");
+    }
     const sorted = [...breakdown].sort(
       (a, b) => b.earned / (b.max || 1) - a.earned / (a.max || 1),
     );
@@ -516,6 +552,7 @@ export function scoreProject(input: ScoreInput): ScoreResult {
     if (strongest.length > 0) reasonsParts.push(`Strengths: ${strongest.map((s) => s.label.toLowerCase()).join(", ")}.`);
     if (weakest.length > 0) reasonsParts.push(`Gaps: ${weakest.map((s) => s.label.toLowerCase()).join(", ")}.`);
     if (classification === "WATCHLIST") reasonsParts.push("Watchlist candidate — not ready for outreach yet.");
+    if (classification === "RELISTING_OPPORTUNITY") reasonsParts.push("Separate relisting opportunities category.");
   }
 
   return {
@@ -526,6 +563,7 @@ export function scoreProject(input: ScoreInput): ScoreResult {
     classificationReason: reasonsParts.join(" ") || gradeLabel,
     qualified,
     exclusionReason,
+    mandatoryFailures,
     breakdown,
   };
 }

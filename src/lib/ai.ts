@@ -152,7 +152,15 @@ export interface ProjectDossier {
   dexCount: number;
   cexVerified: boolean;
   hotcoinStatus: string;
+  hotcoinTradingStatus: string;
   hotcoinEvidence: string | null;
+  hotcoinAnnouncementUrl: string | null;
+  hotcoinAnnouncementDate: string | null;
+  hotcoinDelistingUrl: string | null;
+  hotcoinDelistingDate: string | null;
+  hotcoinContractMatched: string | null;
+  hotcoinNetworkMatched: string | null;
+  hotcoinVerifiedAt: string | null;
   fundingTotal: number | null;
   lastFundingAt: string | null;
   leadScore: number;
@@ -229,7 +237,15 @@ export async function buildProjectDossier(projectId: string): Promise<ProjectDos
     dexCount: project.dexCount,
     cexVerified: Boolean((project.legitimacySignals as Record<string, unknown> | null)?.cexVerified),
     hotcoinStatus: project.hotcoinStatus,
+    hotcoinTradingStatus: project.hotcoinTradingStatus,
     hotcoinEvidence: project.hotcoinEvidence,
+    hotcoinAnnouncementUrl: project.hotcoinAnnouncementUrl,
+    hotcoinAnnouncementDate: project.hotcoinAnnouncementDate ? project.hotcoinAnnouncementDate.toISOString() : null,
+    hotcoinDelistingUrl: project.hotcoinDelistingUrl,
+    hotcoinDelistingDate: project.hotcoinDelistingDate ? project.hotcoinDelistingDate.toISOString() : null,
+    hotcoinContractMatched: project.hotcoinContractMatched,
+    hotcoinNetworkMatched: project.hotcoinNetworkMatched,
+    hotcoinVerifiedAt: project.hotcoinVerifiedAt ? project.hotcoinVerifiedAt.toISOString() : null,
     fundingTotal: project.fundingTotal,
     lastFundingAt: project.lastFundingAt ? project.lastFundingAt.toISOString() : null,
     leadScore: project.leadScore,
@@ -285,6 +301,7 @@ export async function buildProjectDossier(projectId: string): Promise<ProjectDos
 
 const ANALYSIS_SYSTEM_PROMPT = `You are a Web3 exchange-listing research analyst producing decision-grade research for an independent Hotcoin listing partner.
 Rules:
+- If the dossier shows the project is currently listed on Hotcoin, say it is already listed and not a fresh listing prospect. If it is previously listed and delisted, frame it only as a relisting opportunity.
 - Use ONLY the facts in the provided dossier. Never invent projects, founders, exchange listings, funding rounds, partnerships, metrics or announcements.
 - Clearly separate verified facts (from sourced data), reasonable inferences, and unknowns.
 - If data is insufficient, say so in unknowns and recommend more research.
@@ -401,6 +418,9 @@ ${truncateJson(
       cexCount: dossier.cexCount,
       cexVerified: dossier.cexVerified,
       hotcoinStatus: dossier.hotcoinStatus,
+      hotcoinTradingStatus: dossier.hotcoinTradingStatus,
+      hotcoinAnnouncementUrl: dossier.hotcoinAnnouncementUrl,
+      hotcoinDelistingUrl: dossier.hotcoinDelistingUrl,
       marketCap: formatUsd(dossier.marketCap),
       volume24h: formatUsd(dossier.volume24h),
       liquidity: formatUsd(dossier.liquidity),

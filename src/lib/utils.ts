@@ -198,6 +198,7 @@ export const CLASSIFICATION_LABELS: Record<string, string> = {
   HIGH_PRIORITY: "High Priority",
   MEDIUM_PRIORITY: "Medium Priority",
   LOW_PRIORITY: "Low Priority",
+  RELISTING_OPPORTUNITY: "Relisting Opportunity",
   WATCHLIST: "Watchlist",
   DISQUALIFIED: "Disqualified",
 };

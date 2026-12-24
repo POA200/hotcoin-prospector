@@ -37,6 +37,8 @@ import {
   dmTone,
   hotcoinLabel,
   hotcoinTone,
+  hotcoinTradingLabel,
+  hotcoinTradingTone,
   inputClass,
   labelClass,
   scoreTone,
@@ -658,6 +660,16 @@ export default async function ProjectDetailPage({
                 <div className="rounded-md border border-border/70 bg-background/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
                   {project.classificationReason ?? computed.classificationReason}
                 </div>
+                {computed.mandatoryFailures.length > 0 ? (
+                  <div className="rounded-md border border-warning/30 bg-warning/8 p-2.5 text-[11px] leading-relaxed text-warning">
+                    <div className="font-medium">Mandatory qualification gate failed</div>
+                    <ul className="mt-1 list-inside list-disc">
+                      {computed.mandatoryFailures.map((failure) => (
+                        <li key={failure}>{failure}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
                 <Link href="/settings#scoring" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
                   Adjust scoring weights
                   <ArrowUpRight className="h-3 w-3" />
@@ -666,24 +678,75 @@ export default async function ProjectDetailPage({
             </Card>
 
             <Card>
-              <CardHeader title="Hotcoin Listing Verification" description="Checked against the official public symbols API." />
-              <div className="space-y-2 p-4 text-xs">
-                <div className="flex items-center gap-2">
+              <CardHeader
+                title="Hotcoin Listing Verification"
+                description="Checked against official announcements, current spot markets, full contract addresses and supported networks."
+              />
+              <div className="space-y-1 p-4 text-xs">
+                <InfoRow label="Verification result">
                   <Badge tone={hotcoinTone(hotcoin)}>{hotcoinLabel(hotcoin)}</Badge>
-                  {project.hotcoinVerifiedAt ? (
-                    <span className="text-[11px] text-muted-foreground">{formatDateTime(project.hotcoinVerifiedAt)}</span>
-                  ) : null}
-                </div>
-                {project.hotcoinSymbolUsed ? (
-                  <div className="text-muted-foreground">
-                    Hotcoin symbol: <span className="font-mono text-foreground">{project.hotcoinSymbolUsed}</span>
-                  </div>
+                </InfoRow>
+                <InfoRow label="Current trading status">
+                  <Badge tone={hotcoinTradingTone(project.hotcoinTradingStatus)}>
+                    {hotcoinTradingLabel(project.hotcoinTradingStatus)}
+                  </Badge>
+                </InfoRow>
+                <InfoRow label="Listing announcement">
+                  {project.hotcoinAnnouncementUrl ? (
+                    <a
+                      href={project.hotcoinAnnouncementUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="break-all text-primary hover:underline"
+                    >
+                      {project.hotcoinAnnouncementUrl}
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">No official announcement found</span>
+                  )}
+                </InfoRow>
+                <InfoRow label="Listing announcement date">
+                  {project.hotcoinAnnouncementDate ? formatDate(project.hotcoinAnnouncementDate) : "—"}
+                </InfoRow>
+                <InfoRow label="Token contract matched">
+                  {project.hotcoinContractMatched ? (
+                    <span className="break-all font-mono">{project.hotcoinContractMatched}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </InfoRow>
+                <InfoRow label="Network matched">
+                  {project.hotcoinNetworkMatched ? chainLabel(project.hotcoinNetworkMatched) : <span className="text-muted-foreground">—</span>}
+                </InfoRow>
+                {project.hotcoinDelistingUrl ? (
+                  <InfoRow label="Delisting announcement">
+                    <a
+                      href={project.hotcoinDelistingUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="break-all text-primary hover:underline"
+                    >
+                      {project.hotcoinDelistingUrl}
+                    </a>
+                  </InfoRow>
                 ) : null}
-                <div className="rounded-md border border-border/70 bg-background/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                  {project.hotcoinEvidence ?? "Hotcoin status has not been verified yet. Run Refresh Lead Data when the public API is reachable."}
+                {project.hotcoinDelistingDate ? (
+                  <InfoRow label="Delisting announcement date">{formatDate(project.hotcoinDelistingDate)}</InfoRow>
+                ) : null}
+                {project.hotcoinSymbolUsed ? (
+                  <InfoRow label="Matched pair / symbol">
+                    <span className="font-mono">{project.hotcoinSymbolUsed}</span>
+                  </InfoRow>
+                ) : null}
+                <InfoRow label="Last verification timestamp">
+                  {project.hotcoinVerifiedAt ? formatDateTime(project.hotcoinVerifiedAt) : "Not yet verified"}
+                </InfoRow>
+                <div className="mt-2 rounded-md border border-border/70 bg-background/40 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                  {project.hotcoinEvidence ?? "Hotcoin status has not been verified yet. Run Refresh Lead Data."}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Projects already listed on Hotcoin are automatically excluded from prospecting.
+                <p className="pt-1 text-[11px] text-muted-foreground">
+                  Currently listed projects are automatically disqualified from fresh listing prospecting. Previously
+                  listed and delisted projects are routed to the separate relisting opportunities category.
                 </p>
               </div>
             </Card>
@@ -815,14 +878,32 @@ export default async function ProjectDetailPage({
             </Card>
             <Card className="p-4">
               <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Hotcoin status</div>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <Badge tone={hotcoinTone(hotcoin)}>{hotcoinLabel(hotcoin)}</Badge>
+                <Badge tone={hotcoinTradingTone(project.hotcoinTradingStatus)}>
+                  {hotcoinTradingLabel(project.hotcoinTradingStatus)}
+                </Badge>
                 {project.hotcoinVerifiedAt ? (
-                  <span className="text-[11px] text-muted-foreground">{formatDate(project.hotcoinVerifiedAt)}</span>
+                  <span className="text-[11px] text-muted-foreground">Verified {formatDateTime(project.hotcoinVerifiedAt)}</span>
                 ) : null}
               </div>
-              <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                {project.hotcoinEvidence ?? "Not verified yet — run Refresh Lead Data."}
+              <div className="mt-1 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+                {project.hotcoinAnnouncementUrl ? (
+                  <div>
+                    Listing announcement:{" "}
+                    <a href={project.hotcoinAnnouncementUrl} target="_blank" rel="noreferrer" className="break-all text-primary hover:underline">
+                      {project.hotcoinAnnouncementUrl}
+                    </a>
+                    {project.hotcoinAnnouncementDate ? ` (${formatDate(project.hotcoinAnnouncementDate)})` : ""}
+                  </div>
+                ) : null}
+                {project.hotcoinContractMatched ? (
+                  <div>
+                    Contract matched: <span className="break-all font-mono text-foreground">{project.hotcoinContractMatched}</span>
+                    {project.hotcoinNetworkMatched ? ` on ${chainLabel(project.hotcoinNetworkMatched)}` : ""}
+                  </div>
+                ) : null}
+                <div>{project.hotcoinEvidence ?? "Not verified yet — run Refresh Lead Data."}</div>
               </div>
             </Card>
           </div>
@@ -926,6 +1007,19 @@ export default async function ProjectDetailPage({
               <div>
                 <label className={labelClass}>Source URL</label>
                 <input name="sourceUrl" placeholder="Listing announcement" className={`${inputClass} mt-1`} />
+              </div>
+              <div>
+                <label className={labelClass}>Hotcoin announcement URL</label>
+                <input name="announcementUrl" placeholder="https://www.hotcoin.com/en_US/announcement/…" className={`${inputClass} mt-1`} />
+              </div>
+              <div>
+                <label className={labelClass}>Hotcoin status</label>
+                <select name="hotcoinStatus" className={`${selectClass} mt-1`} defaultValue="CURRENTLY_LISTED">
+                  <option value="CURRENTLY_LISTED">Currently listed</option>
+                  <option value="PREVIOUSLY_LISTED_DELISTED">Previously listed (delisted)</option>
+                  <option value="NEVER_LISTED">Never listed</option>
+                  <option value="UNVERIFIED">Unverified</option>
+                </select>
               </div>
               <div className="md:col-span-5">
                 <button type="submit" className={buttonClass({ size: "sm" })}>

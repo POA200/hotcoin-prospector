@@ -121,7 +121,9 @@ export default async function ProjectsPage({
   const presets = [
     { label: "1–5 CEX listings", query: "minCex=1&maxCex=5&sort=leadScore" },
     { label: "Open founder DMs", query: "hasOpenDm=1&hasDecisionMaker=1&sort=leadScore" },
-    { label: "Not listed on Hotcoin", query: "hotcoinStatus=NOT_LISTED&sort=leadScore" },
+    { label: "Never listed on Hotcoin", query: "hotcoinStatus=NEVER_LISTED&sort=leadScore" },
+    { label: "Relisting opportunities", query: "classification=RELISTING_OPPORTUNITY&sort=leadScore" },
+    { label: "Hotcoin status unverified", query: "hotcoinStatus=UNVERIFIED&sort=leadScore" },
     { label: "Solana active tokens", query: "chain=solana&minVolume=10000&sort=leadScore" },
     { label: "Market cap $1M–$50M", query: "minMcap=1000000&maxMcap=50000000&sort=leadScore" },
     { label: "Upcoming TGE", query: "tgeStatus=UPCOMING&sort=leadScore" },
@@ -264,9 +266,10 @@ export default async function ProjectsPage({
                 className={selectClass}
               >
                 <option value="">Any Hotcoin status</option>
-                <option value="NOT_LISTED">Not listed on Hotcoin</option>
-                <option value="LISTED">Listed on Hotcoin</option>
-                <option value="UNKNOWN">Unverified</option>
+                <option value="NEVER_LISTED">Never listed on Hotcoin</option>
+                <option value="CURRENTLY_LISTED">Currently listed on Hotcoin</option>
+                <option value="PREVIOUSLY_LISTED_DELISTED">Previously listed (delisted)</option>
+                <option value="UNVERIFIED">Verification incomplete / unverified</option>
               </select>
             </div>
             <div className="grid grid-cols-2 gap-2">

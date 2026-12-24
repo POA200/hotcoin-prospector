@@ -3,9 +3,18 @@ import { prisma } from "@/lib/prisma";
 import { fetchWithStatus } from "@/lib/http";
 import { recordProviderResult } from "@/lib/integrations";
 import { getSettings, type AppSettings } from "@/lib/settings";
-import { recalculateProjectScore } from "@/lib/score-service";
+import { recalculateProjectScoreWithRetry } from "@/lib/score-service";
 import { analyzeProjectWithAi, getOpenRouterConfig } from "@/lib/ai";
 import { isHotcoinExchange, normalizeExchangeKey, slugify } from "@/lib/utils";
+import {
+  fetchHotcoinVerificationContext,
+  type HotcoinVerificationContext,
+  type HotcoinVerificationResult,
+} from "@/lib/hotcoin";
+import {
+  recheckHotcoinVerifications,
+  verifyAndSyncHotcoinProject,
+} from "@/lib/hotcoin-sync";
 import {
   buildCoinGeckoCandidates,
   buildDefiLlamaCandidates,
@@ -46,68 +55,6 @@ export interface ScanResult {
   status: "COMPLETED" | "FAILED";
   summary: string;
   stats: ScanStats;
-}
-
-interface HotcoinSymbols {
-  ok: boolean;
-  bases: Map<string, string[]>;
-  total: number;
-  error?: string;
-}
-
-const HOTCOIN_SYMBOLS_URL = "https://api.hotcoinfin.com/v1/common/symbols";
-
-export async function fetchHotcoinSymbols(): Promise<HotcoinSymbols> {
-  const res = await fetchWithStatus<{
-    code?: number;
-    data?: { baseCurrency?: string; quoteCurrency?: string; symbol?: string; state?: string }[];
-  }>(HOTCOIN_SYMBOLS_URL, {
-    headers: { Accept: "application/json" },
-    timeoutMs: 12_000,
-    ttlMs: 10 * 60_000,
-  });
-  await recordProviderResult("hotcoin", {
-    ok: res.ok,
-    status: res.status,
-    error: res.error,
-    latencyMs: res.latencyMs,
-  });
-  if (!res.ok || !res.data || !Array.isArray(res.data.data)) {
-    return { ok: false, bases: new Map(), total: 0, error: res.error ?? "Unexpected Hotcoin API response" };
-  }
-  const bases = new Map<string, string[]>();
-  let total = 0;
-  for (const row of res.data.data) {
-    if (!row.baseCurrency || !row.symbol) continue;
-    if (row.state && row.state !== "enable") continue;
-    total += 1;
-    const base = row.baseCurrency.toLowerCase();
-    const list = bases.get(base) ?? [];
-    list.push(row.symbol);
-    bases.set(base, list);
-  }
-  return { ok: true, bases, total };
-}
-
-function hotcoinMatch(
-  ticker: string | null | undefined,
-  symbols: HotcoinSymbols,
-): { status: "LISTED" | "NOT_LISTED" | "UNKNOWN"; symbolUsed?: string; evidence?: string } {
-  if (!symbols.ok) return { status: "UNKNOWN" };
-  const t = (ticker ?? "").trim().toLowerCase();
-  if (!t) return { status: "UNKNOWN", evidence: "No ticker available to match against Hotcoin symbols." };
-  const matches = symbols.bases.get(t);
-  if (matches && matches.length > 0) {
-    return {
-      status: "LISTED",
-      symbolUsed: matches[0],
-      evidence: `Ticker "${t.toUpperCase()}" matches active Hotcoin base currency "${t}" (${matches.join(", ")}). Source: ${HOTCOIN_SYMBOLS_URL}`,
-    };
-  }
-  return {
-    status: "NOT_LISTED",
-    evidence: `Ticker "${t.toUpperCase()}" was not found among ${symbols.bases.size} active Hotcoin base currencies (${symbols.total} symbols checked). Source: ${HOTCOIN_SYMBOLS_URL}`,
-  };
 }
 
 function normalizeBaseName(input: string): string {
@@ -432,54 +379,18 @@ async function syncListings(
 }
 
 async function applyHotcoinVerification(
-  project: { id: string; ticker: string | null; name: string },
-  hotcoin: HotcoinSymbols,
-): Promise<{ status: string; evidence: string | null } | null> {
-  if (!hotcoin.ok) return null;
-  const hasHotcoinListing = await prisma.exchangeListing.findFirst({
-    where: { projectId: project.id, isHotcoin: true },
-  });
-  const match = hotcoinMatch(project.ticker, hotcoin);
-  if (match.status === "UNKNOWN") return null;
-  if (match.status === "LISTED") {
-    await prisma.project.update({
-      where: { id: project.id },
-      data: {
-        hotcoinStatus: "LISTED",
-        hotcoinVerifiedAt: new Date(),
-        hotcoinEvidence: match.evidence,
-        hotcoinSymbolUsed: match.symbolUsed,
-      },
-    });
-    await prisma.exchangeListing.upsert({
-      where: { projectId_exchangeKey_type: { projectId: project.id, exchangeKey: "hotcoin", type: "CEX" } },
-      create: {
-        projectId: project.id,
-        exchange: "Hotcoin",
-        exchangeKey: "hotcoin",
-        type: "CEX",
-        pair: `${project.ticker}/USDT`,
-        url: `https://www.hotcoin.com/en_US/trade/${(project.ticker ?? "").toLowerCase()}_usdt`,
-        source: "hotcoin",
-        isHotcoin: true,
-      },
-      update: { isHotcoin: true, verifiedAt: new Date() },
-    });
-    return { status: "LISTED", evidence: match.evidence ?? null };
-  }
-  if (hasHotcoinListing) {
-    return { status: "LISTED", evidence: "Hotcoin market listing found via CoinGecko ticker data." };
-  }
-  await prisma.project.update({
-    where: { id: project.id },
-    data: {
-      hotcoinStatus: "NOT_LISTED",
-      hotcoinVerifiedAt: new Date(),
-      hotcoinEvidence: match.evidence,
-      hotcoinSymbolUsed: null,
-    },
-  });
-  return { status: "NOT_LISTED", evidence: match.evidence ?? null };
+  project: {
+    id: string;
+    name: string;
+    ticker: string | null;
+    contractAddress: string | null;
+    chain: string | null;
+    chains: string[];
+  },
+  context: HotcoinVerificationContext,
+): Promise<HotcoinVerificationResult | null> {
+  if (!context.markets.ok) return null;
+  return verifyAndSyncHotcoinProject(project, context);
 }
 
 async function uniqueSlug(base: string, ticker: string | undefined, chain: string | undefined, contract: string | undefined): Promise<string> {
@@ -537,7 +448,7 @@ interface UpsertOutcome {
 async function upsertCandidate(
   c: Candidate,
   settings: AppSettings,
-  hotcoin: HotcoinSymbols,
+  hotcoin: HotcoinVerificationContext,
   stats: ScanStats,
 ): Promise<UpsertOutcome | null> {
   const existing = await findExistingProject(c);
@@ -648,7 +559,8 @@ async function upsertCandidate(
       opportunitySignals: opportunitySignals as unknown as Prisma.InputJsonValue,
       lastVerifiedAt: now,
       discoveredAt: now,
-      hotcoinStatus: "UNKNOWN",
+      hotcoinStatus: "UNVERIFIED",
+      hotcoinTradingStatus: "UNKNOWN",
       activityStatus: "UNKNOWN",
     };
     project = await prisma.project.create({ data: createData });
@@ -700,11 +612,20 @@ async function upsertCandidate(
     });
   }
 
-  const hc = await applyHotcoinVerification(
-    { id: project.id, ticker: c.ticker ?? project.ticker, name: project.name },
+  const verified = await applyHotcoinVerification(
+    {
+      id: project.id,
+      name: project.name,
+      ticker: c.ticker ?? project.ticker,
+      contractAddress: c.contractAddress ?? project.contractAddress,
+      chain: c.chain ?? project.chain,
+      chains: project.chains.length ? project.chains : c.chains.length ? c.chains : c.chain ? [c.chain] : [],
+    },
     hotcoin,
   );
-  void hc;
+  if (verified?.errors.length) {
+    for (const note of verified.errors) stats.errors.push(`Hotcoin verification (${project.name}): ${note}`);
+  }
 
   await maybeRecordSnapshot(project.id, {
     price: c.price,
@@ -822,7 +743,7 @@ async function upsertCandidate(
     });
   }
 
-  const { project: scored } = (await recalculateProjectScore(project.id)) ?? { project: null };
+  const { project: scored } = (await recalculateProjectScoreWithRetry(project.id)) ?? { project: null };
   const qualifiedBefore = existing?.qualified ?? false;
   if (scored && !qualifiedBefore && scored.qualified) {
     await notifyOnce({
@@ -887,17 +808,14 @@ async function runDiscovery(settings: AppSettings, stats: ScanStats) {
     settings.scan.enableDefiLlama
       ? buildDefiLlamaCandidates(8)
       : Promise.resolve({ ...emptyResult, integrationOk: false }),
-    fetchHotcoinSymbols(),
+    fetchHotcoinVerificationContext(),
   ]);
 
   stats.integrations.dexscreener = settings.scan.enableDexScreener ? (dexRes.integrationOk ? "CONNECTED" : "ERROR") : "DISABLED";
   stats.integrations.geckoterminal = settings.scan.enableGeckoTerminal ? (geckoRes.integrationOk ? "CONNECTED" : "ERROR") : "DISABLED";
   stats.integrations.coingecko = settings.scan.enableCoinGecko ? (cgRes.integrationOk ? "CONNECTED" : "ERROR") : "DISABLED";
   stats.integrations.defillama = settings.scan.enableDefiLlama ? (llamaRes.integrationOk ? "CONNECTED" : "ERROR") : "DISABLED";
-  stats.integrations.hotcoin = hotcoin.ok ? "CONNECTED" : "ERROR";
-  if (!hotcoin.ok) {
-    stats.errors.push(`Hotcoin symbols API unavailable: ${hotcoin.error ?? "unknown error"} — Hotcoin status left unverified.`);
-  }
+  await recordHotcoinContextResult(hotcoin, stats);
 
   for (const res of [dexRes, geckoRes, cgRes, llamaRes]) {
     for (const e of res.errors ?? []) stats.errors.push(e);
@@ -1168,27 +1086,43 @@ async function refreshCoinGeckoData(stats: ScanStats, limit = 6) {
   }
 }
 
-async function applyHotcoinToAll(hotcoin: HotcoinSymbols, stats: ScanStats) {
-  if (!hotcoin.ok) return;
-  const projects = await prisma.project.findMany({ select: { id: true, name: true, ticker: true } });
-  for (const p of projects) {
-    if (!p.ticker) continue;
-    try {
-      await applyHotcoinVerification(p, hotcoin);
-    } catch (err) {
-      stats.errors.push(`Hotcoin verification failed for ${p.name}: ${(err as Error).message}`);
-    }
+async function recordHotcoinContextResult(context: HotcoinVerificationContext, stats: ScanStats) {
+  const ok = context.markets.ok;
+  await recordProviderResult("hotcoin", {
+    ok,
+    status: ok ? 200 : 0,
+    error: ok ? undefined : context.markets.errors.join("; ") || "Hotcoin verification data unavailable",
+    latencyMs: 0,
+  });
+  stats.integrations.hotcoin = ok ? "CONNECTED" : "ERROR";
+  if (!ok) {
+    stats.errors.push(
+      `Hotcoin verification data unavailable: ${context.markets.errors.join("; ") || "unknown error"} — Hotcoin status left unchanged.`,
+    );
+  } else if (context.markets.errors.length > 0) {
+    for (const note of context.markets.errors) stats.errors.push(`Hotcoin verification note: ${note}`);
+  }
+}
+
+async function applyHotcoinToAll(hotcoin: HotcoinVerificationContext, stats: ScanStats) {
+  if (!hotcoin.markets.ok) return;
+  try {
+    const summary = await recheckHotcoinVerifications({ context: hotcoin, recalculate: false });
+    for (const err of summary.errors) stats.errors.push(err);
+  } catch (err) {
+    stats.errors.push(`Hotcoin verification failed: ${(err as Error).message}`);
   }
 }
 
 async function recalculateAllWithChangeTracking(stats: ScanStats): Promise<number> {
   const projects = await prisma.project.findMany({ select: { id: true, name: true, qualified: true, pipelineStatus: true } });
   let updated = 0;
-  for (let i = 0; i < projects.length; i += 8) {
+  const batchSize = 2;
+  for (let i = 0; i < projects.length; i += batchSize) {
     await Promise.all(
-      projects.slice(i, i + 8).map(async (p) => {
+      projects.slice(i, i + batchSize).map(async (p) => {
         try {
-          const { project } = (await recalculateProjectScore(p.id)) ?? {};
+          const { project } = (await recalculateProjectScoreWithRetry(p.id)) ?? {};
           if (!project) return;
           updated += 1;
           if (!p.qualified && project.qualified) {
@@ -1215,11 +1149,9 @@ async function recalculateAllWithChangeTracking(stats: ScanStats): Promise<numbe
 async function runRefresh(settings: AppSettings, stats: ScanStats) {
   await refreshMarketDataFromDexScreener(stats);
   await refreshCoinGeckoData(stats, 6);
-  const hotcoin = await fetchHotcoinSymbols();
-  stats.integrations.hotcoin = hotcoin.ok ? "CONNECTED" : "ERROR";
-  if (!hotcoin.ok) {
-    stats.errors.push(`Hotcoin symbols API unavailable: ${hotcoin.error ?? "unknown error"} — Hotcoin status left unverified.`);
-  } else {
+  const hotcoin = await fetchHotcoinVerificationContext();
+  await recordHotcoinContextResult(hotcoin, stats);
+  if (hotcoin.markets.ok) {
     await applyHotcoinToAll(hotcoin, stats);
   }
   stats.integrations.dexscreener = "CONNECTED";

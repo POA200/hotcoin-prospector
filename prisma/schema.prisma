@@ -48,10 +48,17 @@ model Project {
   cexCount               Int       @default(0)
   dexCount               Int       @default(0)
   tradingPairs           Json?
-  hotcoinStatus          String    @default("UNKNOWN")
+  hotcoinStatus          String    @default("UNVERIFIED")
+  hotcoinTradingStatus   String    @default("UNKNOWN")
   hotcoinVerifiedAt      DateTime?
   hotcoinEvidence        String?
   hotcoinSymbolUsed      String?
+  hotcoinAnnouncementUrl String?
+  hotcoinAnnouncementDate DateTime?
+  hotcoinDelistingUrl    String?
+  hotcoinDelistingDate   DateTime?
+  hotcoinContractMatched String?
+  hotcoinNetworkMatched  String?
   activityStatus         String    @default("UNKNOWN")
   activityScore          Int       @default(0)
   fundingStatus          String    @default("UNKNOWN")

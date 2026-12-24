@@ -112,11 +112,12 @@ export const PROVIDERS: ProviderDef[] = [
   },
   {
     id: "hotcoin",
-    label: "Hotcoin Public Market API",
+    label: "Hotcoin Official Listing Verification",
     category: "EXCHANGE",
-    description: "Official Hotcoin public trading symbols used to verify listing status.",
+    description:
+      "Official Hotcoin spot markets, coin/contract metadata, and listing/delisting announcements used to verify listing status.",
     requiresKey: false,
-    docsUrl: "https://api.hotcoinfin.com/v1/common/symbols",
+    docsUrl: "https://www.hotcoin.com/en_US/announcement/",
   },
 ];
 

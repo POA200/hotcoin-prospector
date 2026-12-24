@@ -333,15 +333,22 @@ export async function addExchangeListingAction(formData: FormData) {
   const listings = await prisma.exchangeListing.findMany({ where: { projectId } });
   const cexKeys = new Set(listings.filter((l) => l.type === "CEX").map((l) => l.exchangeKey));
   const dexKeys = new Set(listings.filter((l) => l.type === "DEX").map((l) => l.exchangeKey));
+  const hotcoinStatus = ["NEVER_LISTED", "CURRENTLY_LISTED", "PREVIOUSLY_LISTED_DELISTED", "UNVERIFIED"].includes(
+    str(formData, "hotcoinStatus"),
+  )
+    ? str(formData, "hotcoinStatus")
+    : undefined;
   if (isHotcoin) {
     await prisma.project.update({
       where: { id: projectId },
       data: {
         cexCount: cexKeys.size,
         dexCount: dexKeys.size,
-        hotcoinStatus: "LISTED",
+        hotcoinStatus: hotcoinStatus ?? "CURRENTLY_LISTED",
+        hotcoinTradingStatus: "ACTIVE",
         hotcoinVerifiedAt: new Date(),
         hotcoinEvidence: "Manually recorded by user.",
+        hotcoinAnnouncementUrl: nullable(formData, "announcementUrl") ?? undefined,
       },
     });
   } else {
@@ -366,7 +373,8 @@ export async function deleteExchangeListingAction(formData: FormData) {
   const dexKeys = new Set(listings.filter((l) => l.type === "DEX").map((l) => l.exchangeKey));
   const update: Prisma.ProjectUpdateInput = { cexCount: cexKeys.size, dexCount: dexKeys.size };
   if (listing?.isHotcoin) {
-    update.hotcoinStatus = "UNKNOWN";
+    update.hotcoinStatus = "UNVERIFIED";
+    update.hotcoinTradingStatus = "UNKNOWN";
     update.hotcoinEvidence = "Manual Hotcoin listing was removed; status needs re-verification.";
   }
   await prisma.project.update({ where: { id: projectId }, data: update });

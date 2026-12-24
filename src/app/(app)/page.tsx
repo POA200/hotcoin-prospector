@@ -50,6 +50,7 @@ const CLASS_COLORS: Record<string, string> = {
   HIGH_PRIORITY: "#34d399",
   MEDIUM_PRIORITY: "#60a5fa",
   LOW_PRIORITY: "#fbbf24",
+  RELISTING_OPPORTUNITY: "#fb923c",
   WATCHLIST: "#a78bfa",
   DISQUALIFIED: "#f87171",
 };
@@ -147,7 +148,7 @@ export default async function DashboardPage() {
     value,
     color: ACCESS_COLORS[key] ?? "#94a3b8",
   }));
-  const classificationData = ["HIGH_PRIORITY", "MEDIUM_PRIORITY", "LOW_PRIORITY", "WATCHLIST", "DISQUALIFIED"]
+  const classificationData = ["HIGH_PRIORITY", "MEDIUM_PRIORITY", "LOW_PRIORITY", "RELISTING_OPPORTUNITY", "WATCHLIST", "DISQUALIFIED"]
     .map((key) => ({
       name: CLASSIFICATION_LABELS[key] ?? UTIL_CLASSIFICATION_LABELS[key] ?? key,
       value: projects.filter((p) => p.classification === key).length,
