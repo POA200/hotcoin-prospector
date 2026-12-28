@@ -11,9 +11,10 @@ export async function saveFilterAction(formData: FormData) {
   if (!name) return;
   await prisma.savedFilter.upsert({
     where: { name },
-    create: { name, filters: { query } },
-    update: { filters: { query } },
+    create: { name, app: "HOTCOIN", filters: { query } },
+    update: { filters: { query }, app: "HOTCOIN" },
   });
+  revalidatePath("/hotcoin/projects");
   revalidatePath("/projects");
 }
 
@@ -22,5 +23,6 @@ export async function deleteFilterAction(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   await prisma.savedFilter.deleteMany({ where: { id } });
+  revalidatePath("/hotcoin/projects");
   revalidatePath("/projects");
 }

@@ -20,22 +20,20 @@ export async function getOpenRouterConfig(): Promise<OpenRouterConfig> {
   return { key, model };
 }
 
-interface ChatMessage {
+export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
 }
 
-async function openRouterChat(
+export async function openRouterChat(
   messages: ChatMessage[],
-  opts: { temperature?: number; maxTokens?: number } = {},
-): Promise<{ content: string; model: string }> {
+  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
+): Promise<{ content: string; model: string; finishReason?: string }> {
   const { key, model } = await getOpenRouterConfig();
   if (!key) {
     throw new Error("OpenRouter API key is not configured. Add it under Settings → Integrations.");
   }
   const started = Date.now();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 90_000);
   const baseUrl = openRouterBaseUrl();
   const headers: Record<string, string> = {
     Authorization: `Bearer ${key}`,
@@ -48,75 +46,141 @@ async function openRouterChat(
     headers["User-Agent"] = "HotcoinProspector/1.0";
     headers["x-opencode-session"] = `hotcoin-prospector-${randomUUID()}`;
   }
-  try {
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: opts.temperature ?? 0.2,
-        max_tokens: opts.maxTokens ?? 1800,
-      }),
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timeout);
-    const text = await res.text();
-    await recordProviderResult("openrouter", {
-      ok: res.ok,
-      status: res.status,
-      error: res.ok ? undefined : `HTTP ${res.status}: ${text.slice(0, 160)}`,
-      latencyMs: Date.now() - started,
-    });
-    if (!res.ok) {
-      throw new Error(`OpenRouter request failed (HTTP ${res.status}): ${text.slice(0, 300)}`);
-    }
-    let json: {
-      choices?: {
-        finish_reason?: string;
-        message?: { content?: string | null; reasoning_content?: string | null };
-      }[];
-      model?: string;
-    };
+
+  const postOnce = async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 90_000);
     try {
-      json = JSON.parse(text) as typeof json;
-    } catch {
-      throw new Error("OpenRouter returned an invalid JSON response");
-    }
-    const choice = json.choices?.[0];
-    const content = choice?.message?.content;
-    if (!content) {
-      if (choice?.finish_reason === "length") {
-        throw new Error(
-          "AI model exhausted its token budget on reasoning before answering. Raise max tokens or use a non-reasoning model.",
-        );
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: opts.temperature ?? 0.2,
+          max_tokens: opts.maxTokens ?? 1800,
+        }),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timeout);
+      const text = await res.text();
+      await recordProviderResult("openrouter", {
+        ok: res.ok,
+        status: res.status,
+        error: res.ok ? undefined : `HTTP ${res.status}: ${text.slice(0, 160)}`,
+        latencyMs: Date.now() - started,
+      });
+      if (!res.ok) {
+        throw new Error(`OpenRouter request failed (HTTP ${res.status}): ${text.slice(0, 300)}`);
       }
-      throw new Error("OpenRouter returned an empty response");
+      let json: {
+        choices?: {
+          finish_reason?: string;
+          message?: { content?: string | null; reasoning_content?: string | null };
+        }[];
+        model?: string;
+      };
+      try {
+        json = JSON.parse(text) as typeof json;
+      } catch {
+        throw new Error("OpenRouter returned an invalid JSON response");
+      }
+      const choice = json.choices?.[0];
+      const content = choice?.message?.content;
+      if (!content) {
+        if (choice?.finish_reason === "length") {
+          throw new Error(
+            "AI model exhausted its token budget on reasoning before answering. Raise max tokens or use a non-reasoning model.",
+          );
+        }
+        throw new Error("OpenRouter returned an empty response");
+      }
+      return { content, model: json.model ?? model, finishReason: choice?.finish_reason };
+    } catch (err) {
+      clearTimeout(timeout);
+      throw err;
     }
-    return { content, model: json.model ?? model };
-  } catch (err) {
-    clearTimeout(timeout);
-    const e = err as Error;
-    const message = e.name === "AbortError" ? "OpenRouter request timed out" : e.message;
-    if (!message.startsWith("OpenRouter request failed")) {
-      await recordProviderResult("openrouter", { ok: false, status: 0, error: message, latencyMs: Date.now() - started });
+  };
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      return await postOnce();
+    } catch (err) {
+      const e = err as Error & { cause?: { code?: string; message?: string } };
+      const base = e.name === "AbortError" ? "OpenRouter request timed out" : e.message;
+      const causeDetail = e.cause?.code || e.cause?.message;
+      const message = causeDetail ? `${base} (${causeDetail})` : base;
+      const transientNetworkError =
+        e.name !== "AbortError" && (e.message === "fetch failed" || Boolean(causeDetail));
+      if (transientNetworkError && attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        continue;
+      }
+      if (!message.startsWith("OpenRouter request failed")) {
+        await recordProviderResult("openrouter", { ok: false, status: 0, error: message, latencyMs: Date.now() - started });
+      }
+      throw new Error(message);
     }
-    throw new Error(message);
   }
+  throw new Error("OpenRouter request failed after retry");
 }
 
-function extractJsonObject(text: string): Record<string, unknown> | null {
+export function extractJsonObject(text: string): Record<string, unknown> | null {
   const cleaned = text.replace(/```json/gi, "").replace(/```/g, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) return null;
-  try {
-    const parsed = JSON.parse(cleaned.slice(start, end + 1));
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
+  const tryParse = (candidate: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(candidate);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  const whole = tryParse(cleaned);
+  if (whole) return whole;
+
+  // Scan for balanced top-level JSON objects, respecting strings and escapes,
+  // so explanatory text around the JSON (or reasoning braces) does not break parsing.
+  const candidates: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const ch = cleaned[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === "}" && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start !== -1) {
+        candidates.push(cleaned.slice(start, i + 1));
+        start = -1;
+      }
+    }
   }
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const parsed = tryParse(candidates[i]);
+    if (parsed) return parsed;
+  }
+
+  const fallbackStart = cleaned.indexOf("{");
+  const fallbackEnd = cleaned.lastIndexOf("}");
+  if (fallbackStart === -1 || fallbackEnd <= fallbackStart) return null;
+  const fallbackSlice = cleaned.slice(fallbackStart, fallbackEnd + 1);
+  return tryParse(fallbackSlice) ?? tryParse(fallbackSlice.replace(/,\s*([}\]])/g, "$1"));
 }
 
 function truncateJson(value: unknown, maxLength = 6000): string {

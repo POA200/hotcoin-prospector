@@ -1,5 +1,4 @@
 import { prisma } from "../src/lib/prisma";
-import { runScan } from "../src/lib/discovery";
 import { getSettings } from "../src/lib/settings";
 
 try {
@@ -11,24 +10,24 @@ try {
 let stopping = false;
 let running = false;
 
-async function tick(once = false) {
+async function tick() {
   if (running) return;
   running = true;
   try {
     const settings = await getSettings();
-    const last = await prisma.scanRun.findFirst({
-      where: { status: "COMPLETED", kind: "DISCOVER" },
-      orderBy: { finishedAt: "desc" },
-      select: { finishedAt: true },
-    });
-    const intervalMs = Math.max(1, settings.scan.frequencyHours) * 60 * 60_000;
-    const due = !last?.finishedAt || Date.now() - last.finishedAt.getTime() >= intervalMs;
-    if (due || once) {
-      console.log(`[scheduler] running discovery (frequency ${settings.scan.frequencyHours}h)…`);
-      const discover = await runScan({ kind: "discover", trigger: "SCHEDULED", triggeredBy: "scheduler" });
-      console.log(`[scheduler] discover ${discover.status}: ${discover.summary}`);
-      const refresh = await runScan({ kind: "refresh", trigger: "SCHEDULED", triggeredBy: "scheduler" });
-      console.log(`[scheduler] refresh ${refresh.status}: ${refresh.summary}`);
+    const { maybeEnqueueScheduledJobs, runDueJobs } = await import("../src/lib/jobs");
+    const enqueued = await maybeEnqueueScheduledJobs();
+    if (enqueued.enqueued.length > 0) {
+      console.log(`[scheduler] enqueued: ${enqueued.enqueued.join(", ")}`);
+    }
+    const summary = await runDueJobs(5);
+    if (summary.processed > 0) {
+      console.log(`[scheduler] jobs processed ${summary.processed}, completed ${summary.completed}, failed ${summary.failed}`);
+      for (const job of summary.jobs) {
+        console.log(`[scheduler] ${job.status === "COMPLETED" ? "✓" : "✗"} ${job.kind}${job.error ? ` — ${job.error}` : ""}`);
+      }
+    } else {
+      console.log(`[scheduler] nothing due (Hotcoin frequency ${settings.scan.frequencyHours}h)`);
     }
   } catch (err) {
     console.error("[scheduler] tick failed:", err);
@@ -41,7 +40,7 @@ async function main() {
   const once = process.argv.includes("--once");
   console.log(`[scheduler] started${once ? " (once)" : ""}`);
   if (once) {
-    await tick(true);
+    await tick();
     return;
   }
   await tick();

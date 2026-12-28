@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/refresh",
       "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/hunter",
+      "schedule": "0 */12 * * *"
     }
   ]
 }

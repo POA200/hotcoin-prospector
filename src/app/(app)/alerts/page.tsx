@@ -28,10 +28,11 @@ export default async function AlertsPage({
   const sp = await searchParams;
   const importanceParam = Array.isArray(sp.importance) ? sp.importance[0] : sp.importance;
   const importance = ["HIGH", "MEDIUM", "LOW"].includes(importanceParam ?? "") ? (importanceParam as string) : undefined;
+  const hotcoinScope = { OR: [{ app: "HOTCOIN" }, { app: null }] };
 
   const [notifications, alerts, unreadCount, totalAlerts, highAlerts, recentAlerts] = await Promise.all([
     prisma.notification.findMany({
-      where: importance ? { importance } : {},
+      where: importance ? { AND: [hotcoinScope, { importance }] } : hotcoinScope,
       orderBy: { createdAt: "desc" },
       take: 80,
       include: { project: { select: { id: true, name: true, ticker: true } } },
@@ -42,7 +43,7 @@ export default async function AlertsPage({
       take: 100,
       include: { project: { select: { id: true, name: true, ticker: true } } },
     }),
-    prisma.notification.count({ where: { isRead: false } }),
+    prisma.notification.count({ where: { isRead: false, OR: hotcoinScope.OR } }),
     prisma.opportunityAlert.count(),
     prisma.opportunityAlert.count({ where: { importance: "HIGH" } }),
     prisma.opportunityAlert.count({ where: { createdAt: { gte: daysAgo(7) } } }),

@@ -120,6 +120,15 @@ model Project {
   outreach      Outreach[]
   notifications Notification[]
   dataSources   DataSourceRecord[]
+  hunterProfile         HunterProfile?
+  hunterAudits          HunterWebsiteAudit[]
+  hunterGithub          HunterGitHubSnapshot[]
+  hunterNeeds           HunterServiceNeed[]
+  hunterResearch        HunterResearchReport[]
+  hunterDeal            HunterDeal?
+  hunterOutreaches      HunterOutreach[]
+  hunterSignals         HunterSignal[]
+  hunterDiscoveryResults HunterDiscoveryResult[]
 
   @@unique([chain, contractAddress])
   @@index([chain])
@@ -178,6 +187,7 @@ model Contact {
   otherContact         String?
   accessClassification String?
   verificationStatus   String    @default("UNVERIFIED")
+  verifiedAt           DateTime?
   isOfficial           Boolean   @default(false)
   sourceUrl            String?
   sourceName           String?
@@ -186,8 +196,10 @@ model Contact {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  project  Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  outreach Outreach[]
+  project           Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  outreach          Outreach[]
+  hunterDeals       HunterDeal[]
+  hunterOutreaches  HunterOutreach[]
 
   @@index([projectId])
   @@index([xUsername])
@@ -267,6 +279,7 @@ model OpportunityAlert {
 
 model Notification {
   id         String   @id @default(cuid())
+  app        String?
   type       String
   importance String   @default("MEDIUM")
   title      String
@@ -279,6 +292,7 @@ model Notification {
   project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([isRead, createdAt])
+  @@index([app, isRead, createdAt])
 }
 
 model Outreach {
@@ -319,6 +333,7 @@ model IntegrationState {
   label         String
   category      String    @default("DATA")
   status        String    @default("NOT_CONFIGURED")
+  enabled       Boolean   @default(true)
   requiresKey   Boolean   @default(false)
   encryptedKey  String?   @db.Text
   keyHint       String?
@@ -339,8 +354,11 @@ model AppSetting {
 model SavedFilter {
   id        String   @id @default(cuid())
   name      String   @unique
+  app       String   @default("HOTCOIN")
   filters   Json
   createdAt DateTime @default(now())
+
+  @@index([app])
 }
 
 model BlacklistEntry {
@@ -352,4 +370,341 @@ model BlacklistEntry {
   reason          String?
   source          String   @default("SEED")
   createdAt       DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// ORBIT Intelligence — Web3 Opportunity Hunter (independent application)
+// ---------------------------------------------------------------------------
+
+model HunterProfile {
+  id                       String    @id @default(cuid())
+  projectId                String    @unique
+  opportunityScore         Int       @default(0)
+  classification           String    @default("NOT_ASSESSED")
+  classificationReason     String?   @db.Text
+  scoreBreakdown           Json?
+  qualified                Boolean   @default(false)
+  primaryService           String?
+  recommendedServices      String[]  @default([])
+  serviceNeedCount         Int       @default(0)
+  verifiedNeedCount        Int       @default(0)
+  websiteStatus            String    @default("UNKNOWN")
+  mobilePerformance        Int?
+  desktopPerformance       Int?
+  accessibilityScore       Int?
+  seoScore                 Int?
+  developmentActivity      String    @default("UNKNOWN")
+  activityStatus           String    @default("UNKNOWN")
+  maturity                 String    @default("UNKNOWN")
+  fundingStatus            String    @default("UNKNOWN")
+  fundingTotal             Float?
+  lastFundingAt            DateTime?
+  hasDecisionMaker         Boolean   @default(false)
+  decisionMakerCount       Int       @default(0)
+  contactAccessibility     String    @default("UNKNOWN")
+  bestContactChannel       String?
+  bestContactUrl           String?
+  recommendedContactId     String?
+  recommendedContactReason String?   @db.Text
+  buyingIntentSignals      Json?
+  aiAnalysis               Json?
+  aiAnalysisAt             DateTime?
+  aiModel                  String?
+  researchStatus           String    @default("NOT_RESEARCHED")
+  researchError            String?   @db.Text
+  researchedAt             DateTime?
+  riskFlags                String[]  @default([])
+  isActive                 Boolean   @default(true)
+  discoveredAt             DateTime  @default(now())
+  lastSignalAt             DateTime?
+  lastVerifiedAt           DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([qualified])
+  @@index([classification])
+  @@index([opportunityScore])
+  @@index([researchStatus])
+}
+
+model HunterWebsiteAudit {
+  id                   String   @id @default(cuid())
+  projectId            String
+  url                  String
+  finalUrl             String?
+  reachable            Boolean  @default(false)
+  statusCode           Int?
+  httpsEnabled         Boolean?
+  responseTimeMs       Int?
+  pageSizeBytes        Int?
+  title                String?
+  metaDescription      String?
+  h1Count              Int?
+  viewportMeta         Boolean?
+  hasOpenGraph         Boolean?
+  hasTwitterCard       Boolean?
+  hasFavicon           Boolean?
+  hasAnalytics         Boolean?
+  hasStructuredData    Boolean?
+  brokenLinks          Json?
+  externalLinkCount    Int?
+  socialLinks          Json?
+  detectedStack        Json?
+  feedUrl              String?
+  pagespeedMobile      Json?
+  pagespeedDesktop     Json?
+  mobilePerformance    Int?
+  mobileAccessibility  Int?
+  mobileSeo            Int?
+  mobileBestPractices  Int?
+  desktopPerformance   Int?
+  desktopAccessibility Int?
+  desktopSeo           Int?
+  desktopBestPractices Int?
+  issues               Json?
+  evidence             Json?
+  error                String?
+  sourceUrl            String?
+  auditedAt            DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, auditedAt])
+}
+
+model HunterGitHubSnapshot {
+  id                String    @id @default(cuid())
+  projectId         String
+  identifier        String?
+  org               String?
+  repo              String?
+  repoUrl           String?
+  description       String?
+  stars             Int?
+  forks             Int?
+  openIssues        Int?
+  watchers          Int?
+  primaryLanguage   String?
+  license           String?
+  archived          Boolean?
+  isFork            Boolean?
+  repoCreatedAt     DateTime?
+  pushedAt          DateTime?
+  commitsLast30d    Int?
+  commitsLast90d    Int?
+  contributorsCount Int?
+  topContributors   Json?
+  recentCommits     Json?
+  recentReleases    Json?
+  languages         Json?
+  frontendRepos     Json?
+  activeRepos       Json?
+  activityLevel     String    @default("UNKNOWN")
+  frontendEvidence  Json?
+  sourceUrl         String?
+  error             String?
+  fetchedAt         DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, fetchedAt])
+}
+
+model HunterServiceNeed {
+  id                      String   @id @default(cuid())
+  projectId               String
+  serviceCategory         String
+  serviceLabel            String
+  problem                 String   @db.Text
+  evidence                Json
+  sourceUrls              String[] @default([])
+  whyItMatters            String   @db.Text
+  recommendedSolution     String   @db.Text
+  recommendedDeliverables String[] @default([])
+  commercialRelevance     String?  @db.Text
+  confidence              String   @default("LOW")
+  verification            String   @default("WEAK_HYPOTHESIS")
+  commercialPriority      String   @default("MEDIUM")
+  aiExplanation           String?  @db.Text
+  sourceOrigin            String   @default("AI_REASONING")
+  ruleKey                 String?
+  model                   String?
+  status                  String   @default("SUGGESTED")
+  statusNote              String?  @db.Text
+  reviewedAt              DateTime?
+  evidenceAt              DateTime @default(now())
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, ruleKey])
+  @@index([projectId])
+  @@index([serviceCategory])
+  @@index([status])
+}
+
+model HunterResearchReport {
+  id            String   @id @default(cuid())
+  projectId     String
+  report        Json
+  model         String?
+  promptVersion String?
+  createdAt     DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+model HunterDeal {
+  id                 String    @id @default(cuid())
+  projectId          String    @unique
+  stage              String    @default("DISCOVERED")
+  contactId          String?
+  contactRole        String?
+  contactChannel     String?
+  recommendedService String?
+  firstContactAt     DateTime?
+  lastContactAt      DateTime?
+  nextFollowUpAt     DateTime?
+  expectedBudget     Float?
+  quotedAmount       Float?
+  projectScope       String?   @db.Text
+  outcome            String?   @db.Text
+  lostReason         String?
+  notes              String?   @db.Text
+  closedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  project    Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  contact    Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  outreaches HunterOutreach[]
+
+  @@index([stage])
+  @@index([nextFollowUpAt])
+}
+
+model HunterOutreach {
+  id              String    @id @default(cuid())
+  projectId       String
+  dealId          String?
+  contactId       String?
+  channel         String
+  direction       String    @default("OUTBOUND")
+  status          String    @default("DRAFT")
+  pitchType       String?
+  tone            String?
+  serviceCategory String?
+  subject         String?
+  message         String    @db.Text
+  aiGenerated     Boolean   @default(false)
+  model           String?
+  sentAt          DateTime?
+  repliedAt       DateTime?
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  contact Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  deal    HunterDeal? @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([contactId])
+  @@index([status])
+}
+
+model HunterSignal {
+  id          String    @id @default(cuid())
+  projectId   String
+  type        String
+  title       String
+  description String?   @db.Text
+  sourceName  String?
+  sourceUrl   String?
+  publishedAt DateTime?
+  detectedAt  DateTime  @default(now())
+  importance  String    @default("MEDIUM")
+  dedupeKey   String?   @unique
+  isRead      Boolean   @default(false)
+  isVerified  Boolean   @default(true)
+  evidence    Json?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, detectedAt])
+  @@index([type])
+}
+
+model HunterDiscoveryRun {
+  id              String    @id @default(cuid())
+  kind            String    @default("DISCOVERY")
+  trigger         String    @default("MANUAL")
+  status          String    @default("RUNNING")
+  filters         Json?
+  candidateCount  Int       @default(0)
+  normalizedCount Int       @default(0)
+  dedupedCount    Int       @default(0)
+  evaluatedCount  Int       @default(0)
+  researchedCount Int       @default(0)
+  qualifiedCount  Int       @default(0)
+  shownCount      Int       @default(0)
+  newDiscovered   Int       @default(0)
+  scoringSummary  Json?
+  serviceSummary  Json?
+  errors          Json?
+  summary         String?   @db.Text
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+  durationMs      Int?
+  triggeredBy     String?
+
+  results HunterDiscoveryResult[]
+
+  @@index([startedAt])
+}
+
+model HunterDiscoveryResult {
+  id                  String    @id @default(cuid())
+  runId               String
+  projectId           String
+  rank                Int
+  opportunityScore    Int
+  classification      String
+  primaryService      String?
+  serviceNeedCount    Int       @default(0)
+  contactAvailability String    @default("UNKNOWN")
+  activityStatus      String    @default("UNKNOWN")
+  isNewProject        Boolean   @default(false)
+  newSignalsCount     Int       @default(0)
+  researchDate        DateTime?
+  createdAt           DateTime  @default(now())
+
+  run     HunterDiscoveryRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  project Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, projectId])
+  @@index([runId, rank])
+}
+
+model BackgroundJob {
+  id           String    @id @default(cuid())
+  kind         String
+  app          String    @default("PLATFORM")
+  status       String    @default("QUEUED")
+  payload      Json?
+  result       Json?
+  error        String?   @db.Text
+  attempts     Int       @default(0)
+  scheduledFor DateTime  @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, scheduledFor])
+  @@index([kind, createdAt])
 }

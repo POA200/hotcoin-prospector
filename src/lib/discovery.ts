@@ -5,7 +5,11 @@ import { recordProviderResult } from "@/lib/integrations";
 import { getSettings, type AppSettings } from "@/lib/settings";
 import { recalculateProjectScoreWithRetry } from "@/lib/score-service";
 import { analyzeProjectWithAi, getOpenRouterConfig } from "@/lib/ai";
-import { isHotcoinExchange, normalizeExchangeKey, slugify } from "@/lib/utils";
+import {
+  findExistingProjectByCandidate as findExistingProject,
+  uniqueProjectSlug as uniqueSlug,
+} from "@/lib/project-service";
+import { isHotcoinExchange, normalizeExchangeKey } from "@/lib/utils";
 import {
   fetchHotcoinVerificationContext,
   type HotcoinVerificationContext,
@@ -224,6 +228,7 @@ async function notifyOnce(input: {
 }): Promise<boolean> {
   const existing = await prisma.notification.findFirst({
     where: {
+      app: "HOTCOIN",
       ...(input.projectId ? { projectId: input.projectId } : {}),
       type: input.type,
       title: input.dedupeTitle ?? input.title,
@@ -232,6 +237,7 @@ async function notifyOnce(input: {
   if (existing) return false;
   await prisma.notification.create({
     data: {
+      app: "HOTCOIN",
       projectId: input.projectId,
       type: input.type,
       importance: input.importance,
@@ -391,52 +397,6 @@ async function applyHotcoinVerification(
 ): Promise<HotcoinVerificationResult | null> {
   if (!context.markets.ok) return null;
   return verifyAndSyncHotcoinProject(project, context);
-}
-
-async function uniqueSlug(base: string, ticker: string | undefined, chain: string | undefined, contract: string | undefined): Promise<string> {
-  const cleanBase = slugify(base) || "project";
-  const candidates = [cleanBase];
-  if (ticker) candidates.push(slugify(`${base}-${ticker}`));
-  if (ticker && chain) candidates.push(slugify(`${base}-${ticker}-${chain}`));
-  if (contract) candidates.push(slugify(`${base}-${contract.slice(0, 8)}`));
-  for (const slug of candidates) {
-    if (!slug) continue;
-    const existing = await prisma.project.findUnique({ where: { slug } });
-    if (!existing) return slug;
-  }
-  return `${cleanBase}-${Date.now().toString(36)}`;
-}
-
-async function findExistingProject(c: Candidate): Promise<Project | null> {
-  if (c.chain && c.contractAddress) {
-    const exact = await prisma.project.findUnique({
-      where: { chain_contractAddress: { chain: c.chain, contractAddress: c.contractAddress } },
-    });
-    if (exact) return exact;
-  }
-  if (c.coingeckoId) {
-    const byCg = await prisma.project.findFirst({ where: { coingeckoId: c.coingeckoId } });
-    if (byCg) return byCg;
-  }
-  const base = slugify(c.name);
-  if (base) {
-    const bySlug = await prisma.project.findUnique({ where: { slug: base } });
-    if (bySlug) {
-      const conflict =
-        bySlug.contractAddress &&
-        c.contractAddress &&
-        bySlug.contractAddress.toLowerCase() !== c.contractAddress.toLowerCase();
-      const chainConflict = bySlug.chain && c.chain && bySlug.chain !== c.chain && Boolean(bySlug.contractAddress) && Boolean(c.contractAddress);
-      if (!conflict && !chainConflict) return bySlug;
-    }
-  }
-  if (c.ticker) {
-    const byTicker = await prisma.project.findFirst({
-      where: { ticker: { equals: c.ticker, mode: "insensitive" }, name: { equals: c.name, mode: "insensitive" } },
-    });
-    if (byTicker) return byTicker;
-  }
-  return null;
 }
 
 interface UpsertOutcome {

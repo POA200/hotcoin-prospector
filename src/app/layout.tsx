@@ -3,8 +3,9 @@ import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Hotcoin Prospector",
-  description: "Web3 exchange listing prospecting & intelligence platform for Hotcoin.",
+  title: "ORBIT Intelligence — Web3 opportunity workspace",
+  description:
+    "ORBIT Intelligence unifies Hotcoin Prospector (exchange listing prospecting) and Web3 Opportunity Hunter (client and service opportunity intelligence).",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

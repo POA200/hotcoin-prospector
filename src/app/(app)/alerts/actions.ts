@@ -15,7 +15,10 @@ export async function markNotificationReadAction(formData: FormData) {
 
 export async function markAllNotificationsReadAction() {
   await requireUser();
-  await prisma.notification.updateMany({ where: { isRead: false }, data: { isRead: true } });
+  await prisma.notification.updateMany({
+    where: { isRead: false, OR: [{ app: "HOTCOIN" }, { app: null }] },
+    data: { isRead: true },
+  });
   revalidatePath("/alerts");
   revalidatePath("/");
 }

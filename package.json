@@ -19,7 +19,10 @@
     "scan:refresh": "tsx scripts/scan.ts refresh",
     "hotcoin:verify": "tsx scripts/hotcoin-recheck.ts",
     "test": "node --import tsx --test tests/*.test.ts",
-    "scheduler": "tsx scripts/scheduler.ts"
+    "scheduler": "tsx scripts/scheduler.ts",
+    "hunter:discover": "tsx scripts/hunter-discover.ts",
+    "hunter:monitor": "tsx scripts/hunter-monitor.ts",
+    "jobs:run": "tsx scripts/jobs-run.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

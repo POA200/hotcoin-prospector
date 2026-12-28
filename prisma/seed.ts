@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { DEFAULT_SETTINGS } from "../src/lib/settings";
+import { DEFAULT_HUNTER_SETTINGS, DEFAULT_PLATFORM_SETTINGS } from "../src/lib/hunter/settings";
 
 try {
   process.loadEnvFile();
@@ -25,6 +26,21 @@ async function main() {
   if (!existingSettings) {
     await prisma.appSetting.create({
       data: { key: "app", value: DEFAULT_SETTINGS as unknown as object },
+    });
+  }
+
+  const [hunterSetting, platformSetting] = await Promise.all([
+    prisma.appSetting.findUnique({ where: { key: "hunter" } }),
+    prisma.appSetting.findUnique({ where: { key: "platform" } }),
+  ]);
+  if (!hunterSetting) {
+    await prisma.appSetting.create({
+      data: { key: "hunter", value: DEFAULT_HUNTER_SETTINGS as unknown as object },
+    });
+  }
+  if (!platformSetting) {
+    await prisma.appSetting.create({
+      data: { key: "platform", value: DEFAULT_PLATFORM_SETTINGS as unknown as object },
     });
   }
 

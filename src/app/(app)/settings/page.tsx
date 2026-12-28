@@ -2,18 +2,22 @@ import Link from "next/link";
 import {
   Ban,
   BookOpen,
+  Globe2,
   KeyRound,
   Plug,
   Scale,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { listIntegrations } from "@/lib/integrations";
 import { getSettings, DEFAULT_WEIGHTS, SCORING_CATEGORIES, DEFAULT_SCAN_SETTINGS } from "@/lib/settings";
+import { getPlatformSettings } from "@/lib/hunter/settings";
 import {
   Badge,
   Card,
   CardHeader,
+  buttonClass,
   inputClass,
   integrationLabel,
   integrationTone,
@@ -21,16 +25,18 @@ import {
   selectClass,
 } from "@/components/ui";
 import { ProviderKeyControls, ScanSettingsForm, WeightsForm } from "@/components/settings/settings-forms";
+import { PlatformSettingsForm } from "@/components/settings/platform-form";
 import { CHAIN_LABELS, formatDateTime, timeAgo } from "@/lib/utils";
 import { addBlacklistAction, deleteBlacklistAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const [integrations, settings, blacklist] = await Promise.all([
+  const [integrations, settings, blacklist, platform] = await Promise.all([
     listIntegrations(),
     getSettings(),
     prisma.blacklistEntry.findMany({ orderBy: { createdAt: "desc" } }),
+    getPlatformSettings(),
   ]);
 
   const chains = Object.entries(CHAIN_LABELS).map(([value, label]) => ({ value, label }));
@@ -38,19 +44,24 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Settings & Integrations</h1>
+        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Global Settings</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Configure data providers, AI research, scoring weights, discovery filters and permanent exclusions. API keys
-          are encrypted at rest and never exposed to the browser after saving.
+          Platform identity, shared data sources, Hotcoin Prospector scoring and discovery settings, and permanent
+          exclusions. Opportunity Hunter has its own service profile, scoring weights and automation settings under{" "}
+          <Link href="/hunter/settings" className="text-primary hover:underline">
+            Opportunity Hunter Settings
+          </Link>
+          . API keys are encrypted at rest and never exposed to the browser after saving.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-1.5 text-xs">
         {[
-          ["integrations", "Integrations"],
-          ["scoring", "Scoring weights"],
-          ["scan", "Discovery & schedule"],
-          ["blacklist", "Blacklist / exclusions"],
+          ["platform", "Platform"],
+          ["integrations", "Data sources"],
+          ["scoring", "Hotcoin scoring"],
+          ["scan", "Hotcoin discovery"],
+          ["blacklist", "Exclusions"],
         ].map(([id, label]) => (
           <a
             key={id}
@@ -62,10 +73,36 @@ export default async function SettingsPage() {
         ))}
       </div>
 
+      <section id="platform" className="space-y-3 scroll-mt-20">
+        <div className="flex items-center gap-2">
+          <Globe2 className="h-4 w-4 text-primary" />
+          <h2 className="text-base font-semibold tracking-tight">Platform identity & feeds</h2>
+        </div>
+        <Card>
+          <CardHeader
+            title="ORBIT Intelligence platform"
+            description="Platform name and shared public feed configuration. Dedicated data-source management (enable/disable, keys, limits, status) lives under Data Sources."
+            actions={
+              <div className="flex flex-wrap gap-2">
+                <Link href="/integrations" className={buttonClass({ variant: "outline", size: "sm" })}>
+                  <Plug className="h-3.5 w-3.5" />
+                  Manage data sources
+                </Link>
+                <Link href="/hunter/settings" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Hunter settings
+                </Link>
+              </div>
+            }
+          />
+          <PlatformSettingsForm platform={platform} />
+        </Card>
+      </section>
+
       <section id="integrations" className="space-y-3 scroll-mt-20">
         <div className="flex items-center gap-2">
           <Plug className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold tracking-tight">Integrations</h2>
+          <h2 className="text-base font-semibold tracking-tight">Shared Data Sources &amp; API Keys</h2>
         </div>
         <p className="text-xs text-muted-foreground">
           Public data providers work without keys where noted. Optional API keys unlock higher limits or AI features.

@@ -61,14 +61,14 @@ export default async function PipelinePage() {
         <div>
           <h1 className="inline-flex items-center gap-2 text-xl font-semibold tracking-tight md:text-2xl">
             <KanbanSquare className="h-5 w-5 text-primary" />
-            Pipeline CRM
+            Hotcoin Pipeline CRM
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Track every prospect from discovery to deal. Stages advance automatically when outreach is marked sent or
             replied; you can always move a project manually.
           </p>
         </div>
-        <Link href="/projects" className={buttonClass({ variant: "outline", size: "sm" })}>
+        <Link href="/hotcoin/projects" className={buttonClass({ variant: "outline", size: "sm" })}>
           Browse projects
         </Link>
       </div>

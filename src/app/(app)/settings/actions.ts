@@ -11,6 +11,7 @@ import {
 } from "@/lib/integrations";
 import { recalculateAllScores } from "@/lib/score-service";
 import { DEFAULT_SCAN_SETTINGS, DEFAULT_WEIGHTS, SCORING_CATEGORIES, saveSettings, type ScanSettings } from "@/lib/settings";
+import { getPlatformSettings, savePlatformSettings } from "@/lib/hunter/settings";
 import { CHAIN_LABELS } from "@/lib/utils";
 import type { SettingsActionState } from "@/components/settings/types";
 
@@ -24,10 +25,13 @@ function validProvider(id: string): id is ProviderId {
 
 function revalidateAll() {
   revalidatePath("/settings");
+  revalidatePath("/integrations");
   revalidatePath("/");
   revalidatePath("/projects");
   revalidatePath("/pipeline");
   revalidatePath("/alerts");
+  revalidatePath("/hunter");
+  revalidatePath("/hunter/settings");
 }
 
 export async function saveProviderKeyAction(
@@ -151,6 +155,36 @@ export async function saveScanSettingsAction(
     await saveSettings({ scan });
     revalidateAll();
     return { ok: true, message: "Scan settings saved." };
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+}
+
+export async function savePlatformSettingsAction(
+  _prev: SettingsActionState | undefined,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  try {
+    await requireUser();
+    const current = await getPlatformSettings();
+    const platformName = str(formData, "platformName").slice(0, 80) || current.platformName;
+    const platformTagline = str(formData, "platformTagline").slice(0, 200) || current.platformTagline;
+    const cryptoListingFeedUrl = str(formData, "cryptoListingFeedUrl").slice(0, 300) || current.cryptoListingFeedUrl;
+    const gitcoinFeedUrl = str(formData, "gitcoinFeedUrl").slice(0, 300);
+    for (const url of [cryptoListingFeedUrl, gitcoinFeedUrl]) {
+      if (url && !/^https?:\/\//i.test(url)) {
+        return { error: "Feed URLs must start with http:// or https://" };
+      }
+    }
+    await savePlatformSettings({
+      platformName,
+      platformTagline,
+      cryptoListingFeedUrl: cryptoListingFeedUrl || current.cryptoListingFeedUrl,
+      gitcoinFeedUrl,
+    });
+    revalidateAll();
+    revalidatePath("/integrations");
+    return { ok: true, message: "Platform settings saved." };
   } catch (err) {
     return { error: (err as Error).message };
   }
