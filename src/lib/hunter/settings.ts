@@ -174,7 +174,7 @@ export interface HunterDiscoveryDefaults {
   aiReasoningEnabled: boolean;
   discoverFromGitHub: boolean;
   discoverFromCoinPaprika: boolean;
-  discoverFromGitcoin: boolean;
+  discoverFromGiveth: boolean;
 }
 
 export const DEFAULT_HUNTER_DISCOVERY: HunterDiscoveryDefaults = {
@@ -202,7 +202,7 @@ export const DEFAULT_HUNTER_DISCOVERY: HunterDiscoveryDefaults = {
   aiReasoningEnabled: true,
   discoverFromGitHub: true,
   discoverFromCoinPaprika: true,
-  discoverFromGitcoin: false,
+  discoverFromGiveth: true,
 };
 
 export interface HunterSettings {
@@ -221,14 +221,12 @@ export interface PlatformSettings {
   platformName: string;
   platformTagline: string;
   cryptoListingFeedUrl: string;
-  gitcoinFeedUrl: string;
 }
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   platformName: "ORBIT Intelligence",
   platformTagline: "Unified Web3 intelligence for listing prospecting and client opportunities",
   cryptoListingFeedUrl: "https://cryptolisting.ws/data/recent-announcements.json",
-  gitcoinFeedUrl: "",
 };
 
 const HUNTER_KEY = "hunter";

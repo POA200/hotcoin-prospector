@@ -5,6 +5,7 @@ import { scoreHunterOpportunity, type ScoreNeedInput } from "@/lib/hunter/scorin
 import { detectDeterministicNeeds, isAllowedEvidenceUrl, type GapContext } from "@/lib/hunter/gaps";
 import { withinDiscoveryPeriod } from "@/lib/hunter/discovery";
 import { classifyFeedEntry } from "@/lib/sources/feeds";
+import { mapGivethProject } from "@/lib/sources/giveth";
 import { extractJsonObject } from "@/lib/ai";
 import type { WebsiteAuditResult } from "@/lib/hunter/audit";
 import {
@@ -506,4 +507,74 @@ test("discovery period keeps recent projects and recent-activity older projects"
     true,
   );
   assert.equal(withinDiscoveryPeriod(stale, { discoveredAt: oldDate, researchedAt: null, lastSignalAt: null }, null), true);
+});
+
+test("Giveth project mapping extracts links, funding evidence and descriptions", () => {
+  const candidate = mapGivethProject({
+    id: "3558",
+    title: "GainForest",
+    slug: "gainforest",
+    descriptionSummary: "Nature finance & research",
+    description: "<p>Full description</p>",
+    website: null,
+    projectUrl: null,
+    creationDate: "2026-04-07T09:21:18.298Z",
+    updatedAt: "2026-10-17T16:00:42.181Z",
+    totalDonations: 9322.303,
+    totalRaised: 0,
+    verified: true,
+    listed: true,
+    socialMedia: [
+      { type: "WEBSITE", link: "gainforest.example" },
+      { type: "GITHUB", link: "https://github.com/gainforest" },
+      { type: "X", link: "https://x.com/gainforest" },
+      { type: "TELEGRAM", link: "https://t.me/gainforest" },
+      { type: "DISCORD", link: "https://discord.gg/example" },
+      { type: "INSTAGRAM", link: "https://instagram.com/gainforest" },
+    ],
+  });
+
+  assert.ok(candidate);
+  assert.equal(candidate.name, "GainForest");
+  assert.equal(candidate.website, "https://gainforest.example/");
+  assert.equal(candidate.githubUrl, "https://github.com/gainforest");
+  assert.equal(candidate.xAccount, "gainforest");
+  assert.equal(candidate.telegram, "gainforest");
+  assert.equal(candidate.discord, "https://discord.gg/example");
+  assert.equal(candidate.description, "Nature finance & research");
+  assert.equal(candidate.tokenStatus, "NO_TOKEN");
+  assert.deepEqual(candidate.signals, ["giveth_grant"]);
+  assert.deepEqual(candidate.sources, ["Giveth"]);
+  const funding = candidate.dataSources.find((source) => source.field === "funding");
+  assert.ok(funding);
+  assert.match(funding.value, /Verified Giveth project/);
+  assert.match(funding.value, /\$9,322\.3/);
+  assert.equal(funding.sourceUrl, "https://giveth.io/project/gainforest");
+});
+
+test("Giveth mapping falls back to stripped HTML, creator Twitter and skips unsupported titles", () => {
+  const candidate = mapGivethProject({
+    id: "2",
+    title: "Open Dev",
+    slug: "open-dev",
+    descriptionSummary: null,
+    description: "<h2>Build</h2><p>Tools &amp; docs</p>",
+    creationDate: "2026-01-02T00:00:00.000Z",
+    updatedAt: "2026-01-03T00:00:00.000Z",
+    totalDonations: 0,
+    totalRaised: 0,
+    verified: false,
+    socialMedia: [
+      { type: "INSTAGRAM", link: "https://instagram.com/opendev" },
+      { type: "WEBSITE", link: "https://dev.example" },
+    ],
+    adminUser: { name: "Alice", twitterName: "@alice" },
+  });
+
+  assert.ok(candidate);
+  assert.equal(candidate.description, "Build Tools & docs");
+  assert.equal(candidate.website, "https://dev.example/");
+  assert.equal(candidate.xAccount, "alice");
+  assert.equal(mapGivethProject({ title: "   " }), null);
+  assert.equal(mapGivethProject(null), null);
 });

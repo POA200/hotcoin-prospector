@@ -178,7 +178,7 @@ export async function saveHunterDiscoverySettingsAction(
         aiReasoningEnabled: formData.get("aiReasoningEnabled") === "on",
         discoverFromGitHub: formData.get("discoverFromGitHub") === "on",
         discoverFromCoinPaprika: formData.get("discoverFromCoinPaprika") === "on",
-        discoverFromGitcoin: formData.get("discoverFromGitcoin") === "on",
+        discoverFromGiveth: formData.get("discoverFromGiveth") === "on",
       },
     });
     revalidateHunter();

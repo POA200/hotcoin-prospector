@@ -11,7 +11,7 @@ import {
 } from "@/lib/providers";
 import { buildCoinPaprikaCandidates } from "@/lib/sources/coinpaprika";
 import { discoverGitHubProjects } from "@/lib/sources/github";
-import { buildGitcoinCandidates } from "@/lib/sources/gitcoin";
+import { buildGivethCandidates } from "@/lib/sources/giveth";
 import { resolveOrCreateProject, findExistingProjectByCandidate } from "@/lib/project-service";
 import { getHunterSettings, type HunterSettings } from "@/lib/hunter/settings";
 import { researchProjectsBatch, type ResearchOutcome } from "@/lib/hunter/research";
@@ -230,18 +230,18 @@ export async function runHunterDiscovery(opts: HunterDiscoveryOptions = {}): Pro
   const researchOutcomes: ResearchOutcome[] = [];
 
   try {
-    const [enableDex, enableGecko, enableCg, enableLlama, enablePaprika, enableGitHub, enableGitcoin] = await Promise.all([
+    const [enableDex, enableGecko, enableCg, enableLlama, enablePaprika, enableGitHub, enableGiveth] = await Promise.all([
       isProviderEnabled("dexscreener"),
       isProviderEnabled("geckoterminal"),
       isProviderEnabled("coingecko"),
       isProviderEnabled("defillama"),
       isProviderEnabled("coinpaprika"),
       isProviderEnabled("github"),
-      isProviderEnabled("gitcoin"),
+      isProviderEnabled("giveth"),
     ]);
 
     const empty: CollectedResult = { candidates: [], errors: [] };
-    const [dexRes, geckoRes, cgRes, llamaRes, paprikaRes, githubRes, gitcoinRes] = await Promise.all([
+    const [dexRes, geckoRes, cgRes, llamaRes, paprikaRes, githubRes, givethRes] = await Promise.all([
       enableDex
         ? safeSource(
             "DexScreener discovery",
@@ -285,20 +285,18 @@ export async function runHunterDiscovery(opts: HunterDiscoveryOptions = {}): Pro
             errors,
           )
         : Promise.resolve(empty),
-      enableGitcoin && defaults.discoverFromGitcoin
+      enableGiveth && defaults.discoverFromGiveth
         ? safeSource(
-            "Gitcoin discovery",
-            () => buildGitcoinCandidates(8) as Promise<CollectedResult>,
+            "Giveth discovery",
+            () => buildGivethCandidates(8) as Promise<CollectedResult>,
             empty,
             errors,
           )
         : Promise.resolve(empty),
     ]);
 
-    for (const res of [dexRes, geckoRes, cgRes, llamaRes, paprikaRes, githubRes, gitcoinRes]) {
+    for (const res of [dexRes, geckoRes, cgRes, llamaRes, paprikaRes, githubRes, givethRes]) {
       for (const e of res.errors ?? []) {
-        // Gitcoin unavailability when no feed is configured is expected, not an error worth surfacing repeatedly.
-        if (/Gitcoin public indexer is not configured/i.test(e)) continue;
         errors.push(e);
       }
     }
@@ -310,8 +308,8 @@ export async function runHunterDiscovery(opts: HunterDiscoveryOptions = {}): Pro
       ...(llamaRes.candidates ?? []),
       ...(paprikaRes.candidates ?? []),
       ...(githubRes.candidates ?? []),
-      ...(gitcoinRes.candidates ?? []),
-    ].filter((c) => c.name && (c.ticker || c.contractAddress || c.website || c.githubUrl));
+      ...(givethRes.candidates ?? []),
+    ].filter((c) => c.name && (c.ticker || c.contractAddress || c.website || c.githubUrl || c.xAccount));
 
     candidateCount = rawCandidates.length;
     const merged = mergeCandidates(rawCandidates).slice(0, Math.max(10, defaults.candidatePool));

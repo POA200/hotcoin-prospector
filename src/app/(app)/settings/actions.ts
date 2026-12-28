@@ -170,17 +170,13 @@ export async function savePlatformSettingsAction(
     const platformName = str(formData, "platformName").slice(0, 80) || current.platformName;
     const platformTagline = str(formData, "platformTagline").slice(0, 200) || current.platformTagline;
     const cryptoListingFeedUrl = str(formData, "cryptoListingFeedUrl").slice(0, 300) || current.cryptoListingFeedUrl;
-    const gitcoinFeedUrl = str(formData, "gitcoinFeedUrl").slice(0, 300);
-    for (const url of [cryptoListingFeedUrl, gitcoinFeedUrl]) {
-      if (url && !/^https?:\/\//i.test(url)) {
-        return { error: "Feed URLs must start with http:// or https://" };
-      }
+    if (cryptoListingFeedUrl && !/^https?:\/\//i.test(cryptoListingFeedUrl)) {
+      return { error: "Feed URLs must start with http:// or https://" };
     }
     await savePlatformSettings({
       platformName,
       platformTagline,
       cryptoListingFeedUrl: cryptoListingFeedUrl || current.cryptoListingFeedUrl,
-      gitcoinFeedUrl,
     });
     revalidateAll();
     revalidatePath("/integrations");

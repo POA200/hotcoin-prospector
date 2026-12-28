@@ -420,8 +420,8 @@ export function HunterDiscoverySettingsForm({
             Discover new projects from CoinPaprika
           </label>
           <label className="flex items-center gap-2 text-[11px]">
-            <input type="checkbox" name="discoverFromGitcoin" defaultChecked={discovery.discoverFromGitcoin} />
-            Discover grant-funded projects from Gitcoin feed (when configured)
+            <input type="checkbox" name="discoverFromGiveth" defaultChecked={discovery.discoverFromGiveth} />
+            Discover grant-funded projects from Giveth (public API)
           </label>
         </div>
         <div className="space-y-3 rounded-md border border-border/60 p-3">

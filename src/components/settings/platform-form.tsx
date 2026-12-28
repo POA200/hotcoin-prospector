@@ -10,7 +10,7 @@ import { savePlatformSettingsAction } from "@/app/(app)/settings/actions";
 export function PlatformSettingsForm({
   platform,
 }: {
-  platform: { platformName: string; platformTagline: string; cryptoListingFeedUrl: string; gitcoinFeedUrl: string };
+  platform: { platformName: string; platformTagline: string; cryptoListingFeedUrl: string };
 }) {
   const [state, action] = useActionState<SettingsActionState | undefined, FormData>(savePlatformSettingsAction, undefined);
   return (
@@ -29,14 +29,6 @@ export function PlatformSettingsForm({
           <input name="cryptoListingFeedUrl" defaultValue={platform.cryptoListingFeedUrl} className={`${inputClass} mt-1 text-xs`} />
           <p className="mt-1 text-[10px] text-muted-foreground">
             Default public recent-announcements snapshot from CryptoListing.ws (no API key required).
-          </p>
-        </div>
-        <div>
-          <label className={labelClass}>Public Gitcoin grants feed URL (optional)</label>
-          <input name="gitcoinFeedUrl" defaultValue={platform.gitcoinFeedUrl} placeholder="https://… public JSON/RSS/Atom feed" className={`${inputClass} mt-1 text-xs`} />
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            Gitcoin&apos;s public indexer endpoints are not reliably reachable. Configure a public grants feed URL here or
-            via <code>GITCOIN_FEED_URL</code>, then enable Gitcoin under Data Sources.
           </p>
         </div>
       </div>

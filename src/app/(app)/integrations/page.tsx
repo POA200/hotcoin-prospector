@@ -31,7 +31,7 @@ const SETUP_GUIDE: Record<string, string> = {
   pagespeed: "Enable PageSpeed Insights API in Google Cloud Console and paste an API key. Lighthouse audits need this key.",
   etherscan: "Create a free Etherscan API key (V2 multichain supports 60+ EVM chains).",
   alchemy: "Create a free Alchemy app key. Used for token metadata and balance reads.",
-  gitcoin: "Configure a public grants feed URL here or in Global Settings (or set GITCOIN_FEED_URL), then enable Gitcoin in Data Sources. Indexer endpoints are not reliably reachable.",
+  giveth: "No key needed. Uses Giveth's public GraphQL API to discover verified, listed crowdfunding and grant projects.",
   cryptolisting: "No key needed for the public recent-announcements JSON snapshot and Atom feed.",
   feeds: "No key needed; reads public RSS/Atom feeds discovered on project websites.",
   openrouter: "Required for AI research, opportunity reasoning and pitch generation. Use OpenRouter or set OPENROUTER_BASE_URL to another OpenAI-compatible gateway.",
@@ -71,7 +71,7 @@ const CATEGORY_GROUPS: { title: string; description: string; ids: string[] }[] =
   {
     title: "Funding & ecosystem intelligence",
     description: "Grant funding and funding-round data where public access allows.",
-    ids: ["gitcoin", "cryptorank", "rootdata"],
+    ids: ["giveth", "cryptorank", "rootdata"],
   },
   {
     title: "AI & contact intelligence",

@@ -16,7 +16,7 @@ export type ProviderId =
   | "feeds"
   | "alchemy"
   | "etherscan"
-  | "gitcoin"
+  | "giveth"
   | "openrouter"
   | "xapi"
   | "cryptorank"
@@ -200,19 +200,18 @@ export const PROVIDERS: ProviderDef[] = [
     enabledByDefault: true,
   },
   {
-    id: "gitcoin",
-    label: "Gitcoin Grants (public)",
+    id: "giveth",
+    label: "Giveth Grants (public)",
     category: "FUNDING",
-    description: "Public Gitcoin grants ecosystem data when a public feed or API is reachable.",
-    contributes: "Grant-funded ecosystem projects and funding evidence when a public Gitcoin grants feed is configured.",
-    limitations: "Gitcoin's public grants indexer endpoints are not reliably reachable and have changed over time. Disabled by default; set GITCOIN_FEED_URL or the Gitcoin feed URL in Global Settings to a public grants JSON or RSS/Atom feed, then enable this provider. No scraping of private data.",
+    description: "Public Giveth crowdfunding and grants project directory via its public GraphQL API.",
+    contributes: "Grant-funded and crowdfunding Web3 projects, funding traction and official website/social links for discovery.",
+    limitations: "Public unauthenticated API with shared rate limits; sampled from verified, listed projects, so unverified projects are not included. No private data is accessed.",
     dataCategories: ["Funding and ecosystem intelligence", "Grants", "Ecosystem project discovery"],
     requiresKey: false,
-    envVar: "GITCOIN_FEED_URL",
-    docsUrl: "https://www.gitcoin.co/",
-    freeTier: "Public data only; feed URL must be supplied",
-    requestLimits: "Depends on configured public feed",
-    enabledByDefault: false,
+    docsUrl: "https://docs.giveth.io/",
+    freeTier: "Public GraphQL API; no key required",
+    requestLimits: "Public endpoint; shared rate limits (results cached)",
+    enabledByDefault: true,
   },
   {
     id: "openrouter",
@@ -450,6 +449,8 @@ export async function testProvider(id: ProviderId): Promise<ProviderTestResult> 
   let url = "";
   let headers: Record<string, string> = {};
   let accept = "application/json";
+  let method: string | undefined;
+  let body: string | undefined;
 
   switch (id) {
     case "dexscreener":
@@ -514,26 +515,18 @@ export async function testProvider(id: ProviderId): Promise<ProviderTestResult> 
       url = `https://eth-mainnet.g.alchemy.com/v2/${encodeURIComponent(key ?? "")}`;
       headers = { "Content-Type": "application/json" };
       accept = "application/json";
+      method = "POST";
+      body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] });
       break;
     case "etherscan":
       url = `https://api.etherscan.io/v2/api?chainid=1&module=stats&action=ethsupply&apikey=${encodeURIComponent(key ?? "")}`;
       break;
-    case "gitcoin": {
-      const feedUrl =
-        process.env.GITCOIN_FEED_URL?.trim() || (await getPlatformSettings()).gitcoinFeedUrl?.trim();
-      if (!feedUrl) {
-        return {
-          ok: false,
-          status: "NOT_CONFIGURED",
-          message:
-            "Gitcoin public indexer endpoints are not reliably available. Set GITCOIN_FEED_URL or configure the Gitcoin grants feed URL in Global Settings to enable this provider.",
-          latencyMs: 0,
-        };
-      }
-      url = feedUrl;
-      accept = "application/json, application/atom+xml, application/rss+xml, application/xml, text/xml";
+    case "giveth":
+      url = "https://mainnet.serve.giveth.io/graphql";
+      headers = { "Content-Type": "application/json", Origin: "https://giveth.io" };
+      method = "POST";
+      body = JSON.stringify({ query: "{ __typename }" });
       break;
-    }
   }
 
   const res = await fetchWithStatus(url, {
@@ -544,9 +537,7 @@ export async function testProvider(id: ProviderId): Promise<ProviderTestResult> 
     retries: 0,
     rateLimit: false,
     accept,
-    ...(id === "alchemy"
-      ? { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }) }
-      : {}),
+    ...(method ? { method, body } : {}),
   });
   await recordProviderResult(id, res);
   if (res.ok) {
